@@ -510,7 +510,7 @@ async fn forward_stream_request(
 }
 
 fn is_supported_http_begin(request: &IncomingStreamRequest) -> bool {
-    matches!(request, IncomingStreamRequest::Begin(begin) if begin.port() == 80)
+    matches!(request, IncomingStreamRequest::Begin(begin) if begin.port().get() == 80)
 }
 
 fn is_clean_stream_close(error: &io::Error) -> bool {
