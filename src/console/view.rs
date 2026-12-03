@@ -78,20 +78,20 @@ impl State {
             }
             KeyCode::Tab | KeyCode::Right => self.tab = (self.tab + 1) % VIEWS.len(),
             KeyCode::BackTab | KeyCode::Left => {
-                self.tab = (self.tab + VIEWS.len() - 1) % VIEWS.len()
+                self.tab = (self.tab + VIEWS.len() - 1) % VIEWS.len();
             }
             KeyCode::Esc => self.tab = 0,
             KeyCode::Char('r' | 'R') => context.refresh.notify_one(),
             KeyCode::Down | KeyCode::Char('j') => {
-                self.scroll[slot] = self.scroll[slot].saturating_add(1).min(self.max_scroll)
+                self.scroll[slot] = self.scroll[slot].saturating_add(1).min(self.max_scroll);
             }
             KeyCode::Up | KeyCode::Char('k') => {
-                self.scroll[slot] = self.scroll[slot].saturating_sub(1)
+                self.scroll[slot] = self.scroll[slot].saturating_sub(1);
             }
             KeyCode::PageDown => {
                 self.scroll[slot] = self.scroll[slot]
                     .saturating_add(self.page)
-                    .min(self.max_scroll)
+                    .min(self.max_scroll);
             }
             KeyCode::PageUp => self.scroll[slot] = self.scroll[slot].saturating_sub(self.page),
             KeyCode::Home => self.scroll[slot] = 0,

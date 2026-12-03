@@ -215,11 +215,11 @@ pub(super) async fn load_export_snapshot(
         let tx = conn.transaction()?;
         let account = tx
             .query_row(
-                r#"
+                r"
                 SELECT username, display_name, bio, location, website, theme,
                   nsfw_blur_enabled, liked_posts_public, follow_approval_required, created_at
                 FROM users WHERE id = ? AND is_deleted = 0
-                "#,
+                ",
                 [user_id],
                 |row| {
                     Ok((
@@ -266,10 +266,10 @@ pub(super) async fn load_export_snapshot(
 
         let mut posts = {
             let mut statement = tx.prepare(
-                r#"
+                r"
                 SELECT id, text, created_at, edited_at, parent_post_id, root_post_id, quote_post_id
                 FROM posts WHERE user_id = ? AND is_deleted = 0 ORDER BY id ASC
-                "#,
+                ",
             )?;
             statement
                 .query_map([user_id], |row| {
@@ -294,13 +294,13 @@ pub(super) async fn load_export_snapshot(
             .collect();
         {
             let mut statement = tx.prepare(
-                r#"
+                r"
                 SELECT pm.post_id, pm.media_id
                 FROM post_media pm
                 JOIN posts p ON p.id = pm.post_id
                 WHERE p.user_id = ? AND p.is_deleted = 0
                 ORDER BY pm.post_id ASC, pm.position ASC, pm.media_id ASC
-                "#,
+                ",
             )?;
             for row in statement.query_map([user_id], |row| {
                 Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
@@ -313,13 +313,13 @@ pub(super) async fn load_export_snapshot(
         }
         {
             let mut statement = tx.prepare(
-                r#"
+                r"
                 SELECT post_id, provider, video_id, original_url, canonical_url, title,
                   thumbnail_url, embed_url, position
                 FROM post_embeds
                 WHERE post_id IN (SELECT id FROM posts WHERE user_id = ? AND is_deleted = 0)
                 ORDER BY post_id ASC, position ASC
-                "#,
+                ",
             )?;
             for row in statement.query_map([user_id], |row| {
                 Ok((
@@ -345,7 +345,7 @@ pub(super) async fn load_export_snapshot(
 
         let media = {
             let mut statement = tx.prepare(
-                r#"
+                r"
                 SELECT DISTINCT m.id, m.original_filename, m.mime_type, m.media_kind,
                   m.alt_text, m.is_nsfw, m.conversion_state, m.stored_path
                 FROM media m
@@ -353,7 +353,7 @@ pub(super) async fn load_export_snapshot(
                 JOIN posts p ON p.id = pm.post_id
                 WHERE p.user_id = ? AND p.is_deleted = 0 AND m.owner_user_id = ?
                 ORDER BY m.id ASC
-                "#,
+                ",
             )?;
             statement
                 .query_map(params![user_id, user_id], |row| {
@@ -373,12 +373,12 @@ pub(super) async fn load_export_snapshot(
 
         let follows = {
             let mut statement = tx.prepare(
-                r#"
+                r"
                 SELECT u.username, f.created_at
                 FROM follows f JOIN users u ON u.id = f.followed_id
                 WHERE f.follower_id = ?
                 ORDER BY u.normalized_username ASC, u.id ASC
-                "#,
+                ",
             )?;
             statement
                 .query_map([user_id], |row| {

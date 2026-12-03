@@ -4,6 +4,16 @@ use super::media_routes::{cleanup_post_uploads, cleanup_unattached};
 use super::poll_routes::{poll_close_time, poll_spec};
 use super::*;
 
+pub(super) fn routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/drafts", get(index))
+        .route("/drafts/{id}", get(edit).post(update))
+        .route("/drafts/{id}/cancel", post(cancel))
+        .route("/drafts/{id}/delete", post(delete))
+        .route("/settings/deleted-posts", get(deleted_posts))
+        .route("/posts/{id}/restore", post(restore_post))
+}
+
 fn bad(error: impl std::fmt::Display) -> AppError {
     AppError::BadRequest(error.to_string())
 }
@@ -370,12 +380,12 @@ pub(super) async fn admin_storage(
 ) -> AppResult<Html<String>> {
     let user = require_admin(&state, &headers).await?;
     let csrf = form_csrf(&state, &headers).await?;
-    let (used,reserved,owners)=state.pool.call(|conn| {
-        let used=conn.query_row("SELECT COALESCE(SUM(byte_len),0) FROM media",[],|r|r.get::<_,i64>(0))?;
+    let (used_bytes,reserved,owners)=state.pool.call(|conn| {
+        let used_bytes=conn.query_row("SELECT COALESCE(SUM(byte_len),0) FROM media",[],|r|r.get::<_,i64>(0))?;
         let reserved=conn.query_row("SELECT COALESCE(SUM(bytes),0) FROM storage_reservations",[],|r|r.get::<_,i64>(0))?;
         let mut statement=conn.prepare("SELECT COALESCE(u.username,'Anonymous'),SUM(m.byte_len) FROM media m LEFT JOIN users u ON u.id=m.owner_user_id GROUP BY m.owner_user_id ORDER BY SUM(m.byte_len) DESC LIMIT 50")?;
         let owners=statement.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?)))?.collect::<Result<Vec<_>,_>>()?;
-        Ok((u64::try_from(used)?,u64::try_from(reserved)?,owners))
+        Ok((u64::try_from(used_bytes)?,u64::try_from(reserved)?,owners))
     }).await?;
     let path = state.paths.data_dir.clone();
     let available =
@@ -395,7 +405,7 @@ pub(super) async fn admin_storage(
     };
     let mut body = format!(
         r#"<section class="panel"><h1>Storage</h1><p>Quotas count uploaded bytes per media record, including drafts and duplicate uploads. They are separate from free disk space. Free-space checks do not reserve capacity: concurrent uploads, conversions, backup, or verification can consume the same headroom. Active limits are shown below; restart after changing storage settings.</p><dl><dt>Logical uploaded bytes</dt><dd>{}</dd><dt>Uploads in progress</dt><dd>{}</dd><dt>Available filesystem space</dt><dd>{free}</dd><dt>Free-space admission target</dt><dd>{}</dd><dt>Instance upload quota</dt><dd>{}</dd><dt>Per-account upload quota</dt><dd>{}</dd></dl><p><a href="/admin/deep-settings">Change storage settings</a></p><h2>Largest accounts</h2>"#,
-        backups::format_bytes(used),
+        backups::format_bytes(used_bytes),
         backups::format_bytes(reserved),
         backups::format_bytes(state.settings.storage.min_free_bytes),
         quota(state.settings.storage.max_upload_bytes),

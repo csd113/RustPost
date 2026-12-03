@@ -262,7 +262,7 @@ fn surface_queries(viewer: Option<i64>, surface: Surface) -> (String, Vec<rusqli
                 match tab {
                     ProfileTimelineTab::Posts => posts.push_str(" AND p.parent_post_id IS NULL"),
                     ProfileTimelineTab::Replies => {
-                        posts.push_str(" AND p.parent_post_id IS NOT NULL")
+                        posts.push_str(" AND p.parent_post_id IS NOT NULL");
                     }
                     ProfileTimelineTab::Media => {
                         posts.push_str(" AND ");

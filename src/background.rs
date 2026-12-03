@@ -40,7 +40,7 @@ async fn scheduled_loop(
                 }
                 Ok(_) => {}
                 Err(error) => {
-                    tracing::warn!(error=%error,"cannot read scheduled publication policy")
+                    tracing::warn!(error=%error,"cannot read scheduled publication policy");
                 }
             }
         }

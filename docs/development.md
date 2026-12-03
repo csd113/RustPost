@@ -64,6 +64,8 @@ cargo doc --locked --workspace --all-features --no-deps
 Remove-Item Env:RUSTDOCFLAGS
 ```
 
+See the [Clippy inventory](clippy-inventory.md) for scoped exceptions and the issue #47 lint decisions.
+
 Review `cargo audit --file Cargo.lock` separately (requires `cargo-audit`). Advisory review is not evidence of functional correctness, and passing CI is not a clean dependency-audit claim. See [dependency notes](deployment.md#security-and-dependency-review).
 
 Current CI runs formatting, strict Clippy, and rustdoc, then native CLI builds/tests on Linux x86_64, Linux ARM64, Intel Mac, Apple silicon Mac, and Windows x86_64. Current tests include terminal/CLI and CSRF route regressions; older compiler-upgrade records refer to application and Playwright suites that are no longer present. Use the current workflow and `Cargo.toml`, not historical test counts, to identify the active checks.

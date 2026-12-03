@@ -1,5 +1,7 @@
 //! Inspect for the db subsystem.
 
+use std::fmt::Write as _;
+
 use super::*;
 
 pub async fn schema_report(pool: &Db) -> anyhow::Result<SchemaReport> {
@@ -341,12 +343,12 @@ pub(super) fn migration_versions(conn: &Connection) -> anyhow::Result<Vec<i64>> 
 
 pub(super) fn user_schema_objects(conn: &Connection) -> anyhow::Result<Vec<String>> {
     let mut stmt = conn.prepare(
-        r#"
+        r"
         SELECT name
         FROM sqlite_master
         WHERE name NOT LIKE 'sqlite_%'
         ORDER BY name
-        "#,
+        ",
     )?;
     let objects = stmt
         .query_map([], |row| row.get(0))?
@@ -409,7 +411,7 @@ pub(super) fn summarize_issues(issues: &[String]) -> String {
         .join("; ");
     let remaining = issues.len().saturating_sub(MAX_ISSUES);
     if remaining > 0 {
-        summary.push_str(&format!("; and {remaining} more issue(s)"));
+        let _ = write!(summary, "; and {remaining} more issue(s)");
     }
     summary
 }

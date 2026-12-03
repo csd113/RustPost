@@ -274,7 +274,7 @@ pub async fn edit_post(
         .call(move |conn| {
             let row = conn
                 .query_row(
-                    r#"
+                    r"
                 SELECT p.user_id, p.text,
                   CASE
                     WHEN ? IS NULL THEN 0
@@ -283,7 +283,7 @@ pub async fn edit_post(
                   (SELECT COUNT(*) FROM post_media WHERE post_id = p.id) AS media_count
                 FROM posts p
                 WHERE p.id = ? AND p.is_deleted = 0
-                "#,
+                ",
                     params![
                         edit_window_for_check.clone(),
                         edit_window_for_check,
@@ -342,11 +342,11 @@ pub async fn edit_post(
             return Ok(Err(EditPostError::WindowExpired));
         };
         let changed = tx.execute(
-            r#"
+            r"
             UPDATE posts
             SET text = ?, edited_at = CURRENT_TIMESTAMP
             WHERE id = ? AND user_id = ? AND is_deleted = 0 AND created_at >= datetime('now', ?)
-            "#,
+            ",
             params![text, post_id, user_id, edit_window_modifier],
         )?;
         if changed == 0 {
@@ -451,12 +451,12 @@ pub async fn profile_activity_visible(
     }
     pool.call(move |conn| {
         let hidden: i64 = conn.query_row(
-            r#"
+            r"
             SELECT
               EXISTS(SELECT 1 FROM blocks WHERE blocker_id = ? AND blocked_id = ?)
               OR EXISTS(SELECT 1 FROM mutes WHERE muter_id = ? AND muted_id = ?)
               OR EXISTS(SELECT 1 FROM blocks WHERE blocker_id = ? AND blocked_id = ?)
-            "#,
+            ",
             params![viewer_id, user_id, viewer_id, user_id, user_id, viewer_id],
             |row| row.get(0),
         )?;
@@ -549,11 +549,11 @@ pub async fn create_quote_post(
             ensure_quote_target_accessible_tx(&tx, user_id, quote_post_id)?;
             let existing_post_id = tx
                 .query_row(
-                    r#"
+                    r"
                     SELECT id FROM posts
                     WHERE user_id = ? AND quote_post_id = ? AND text = ? AND is_deleted = 0
                     ORDER BY id DESC LIMIT 1
-                    "#,
+                    ",
                     params![user_id, quote_post_id, duplicate_text],
                     |row| row.get(0),
                 )
@@ -582,11 +582,11 @@ pub async fn create_quote_post(
             tx.last_insert_rowid()
         } else {
             tx.query_row(
-                r#"
+                r"
                 SELECT id FROM posts
                 WHERE user_id = ? AND quote_post_id = ? AND text = ? AND is_deleted = 0
                 ORDER BY id DESC LIMIT 1
-                "#,
+                ",
                 params![user_id, quote_post_id, text],
                 |row| row.get(0),
             )?

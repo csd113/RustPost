@@ -2,14 +2,22 @@
 
 use std::sync::Arc;
 
+use axum::Router;
 use axum::extract::{Form, Path, State};
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse as _, Redirect, Response};
+use axum::routing::post;
 
 use crate::errors::{AppError, AppResult, ComposerField};
 use crate::social;
 
 use super::{AppState, CsrfForm, ParsedPostCreate, require_active_user, validate_csrf};
+
+pub(super) fn routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/polls/{id}/vote", post(vote))
+        .route("/polls/{id}/close", post(close_poll))
+}
 
 pub(super) fn poll_close_time(form: &ParsedPostCreate) -> AppResult<Option<i64>> {
     social::drafts::parse_utc(&form.poll_closes_at).map_err(|_| {

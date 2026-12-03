@@ -144,11 +144,11 @@ pub(super) async fn find_canonical_media(
     let sha256 = sha256.to_owned();
     pool.call(move |conn| {
         conn.query_row(
-            r#"
+            r"
             SELECT id, stored_path, public_path FROM media
             WHERE canonical_media_id IS NULL AND media_kind = ? AND original_sha256 = ?
             ORDER BY id ASC LIMIT 1
-            "#,
+            ",
             params![media_kind, sha256],
             |row| {
                 Ok(CanonicalMedia {

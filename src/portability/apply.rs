@@ -21,12 +21,12 @@ pub(super) async fn apply_import(
         // deletion must not race with the import.
         let destination = tx
             .query_row(
-                r#"
+                r"
                 SELECT is_deleted, deletion_requested_at, deletion_scheduled_at,
                   display_name, bio, location, website, theme, nsfw_blur_enabled,
                   liked_posts_public, follow_approval_required
                 FROM users WHERE id = ?
-                "#,
+                ",
                 [user_id],
                 |row| {
                     Ok((
@@ -108,12 +108,12 @@ pub(super) async fn apply_import(
             &mut profile_fields_skipped,
         );
         tx.execute(
-            r#"
+            r"
             UPDATE users SET display_name = ?, bio = ?, location = ?, website = ?,
               theme = ?, nsfw_blur_enabled = ?, liked_posts_public = ?,
               follow_approval_required = ?, updated_at = CURRENT_TIMESTAMP
             WHERE id = ?
-            "#,
+            ",
             params![
                 display_name,
                 bio,
@@ -160,11 +160,11 @@ pub(super) async fn apply_import(
                 } => {
                     let still_valid = tx
                         .query_row(
-                            r#"
+                            r"
                             SELECT 1 FROM media
                             WHERE id = ? AND canonical_media_id IS NULL
                               AND media_kind = ? AND original_sha256 = ?
-                            "#,
+                            ",
                             params![canonical_id, media.media_kind, media.sha256],
                             |_| Ok(()),
                         )
@@ -179,14 +179,14 @@ pub(super) async fn apply_import(
                 }
             };
             tx.execute(
-                r#"
+                r"
                 INSERT INTO media (
                   owner_user_id, original_filename, stored_path, public_path,
                   mime_type, media_kind, byte_len, alt_text, conversion_state,
                   original_sha256, canonical_media_id, is_nsfw
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'imported', ?, ?, ?)
-                "#,
+                ",
                 params![
                     user_id,
                     media.original_filename,
@@ -243,13 +243,13 @@ pub(super) async fn apply_import(
             }
             for embed in &post.embeds {
                 tx.execute(
-                    r#"
+                    r"
                     INSERT INTO post_embeds (
                       post_id, provider, video_id, original_url, canonical_url, title,
                       thumbnail_url, embed_url, position, fetched_at
                     )
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE CURRENT_TIMESTAMP END)
-                    "#,
+                    ",
                     params![
                         new_id,
                         embed.provider,
@@ -380,13 +380,13 @@ pub(super) async fn apply_import(
         // The UNIQUE(user_id, archive_id) constraint makes concurrent double
         // imports fail here, inside the transaction, and roll everything back.
         let insert_result = tx.execute(
-            r#"
+            r"
             INSERT INTO account_imports (
               user_id, archive_id, format_version, posts_imported, media_imported,
               follows_imported, follows_pending, follows_skipped
             )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            "#,
+            ",
             params![
                 user_id,
                 plan.archive_id,
@@ -455,11 +455,11 @@ pub(super) fn find_canonical_media_tx(
 ) -> anyhow::Result<Option<(i64, String, String)>> {
     let canonical = tx
         .query_row(
-            r#"
+            r"
             SELECT id, stored_path, public_path FROM media
             WHERE canonical_media_id IS NULL AND media_kind = ? AND original_sha256 = ?
             ORDER BY id ASC LIMIT 1
-            "#,
+            ",
             params![media_kind, sha256],
             |row| {
                 Ok((
@@ -480,11 +480,11 @@ pub(super) fn is_blocked_tx(
 ) -> anyhow::Result<bool> {
     let blocked = tx
         .query_row(
-            r#"
+            r"
             SELECT 1 FROM blocks
             WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)
             LIMIT 1
-            "#,
+            ",
             params![left, right, right, left],
             |_| Ok(()),
         )
@@ -507,11 +507,11 @@ pub(super) fn create_notification_tx(
     }
     let exists = tx
         .query_row(
-            r#"
+            r"
             SELECT 1 FROM notifications
             WHERE user_id = ? AND kind = ? AND actor_user_id = ? AND post_id IS NULL
             LIMIT 1
-            "#,
+            ",
             params![user_id, kind, actor_id],
             |_| Ok(()),
         )

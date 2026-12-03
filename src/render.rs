@@ -184,7 +184,7 @@ fn empty_state_message(message: &str) -> String {
     if message.trim().is_empty() {
         String::new()
     } else {
-        format!(r#"<p>{}</p>"#, html_escape::encode_text(message))
+        format!(r"<p>{}</p>", html_escape::encode_text(message))
     }
 }
 
@@ -268,7 +268,14 @@ mod notifications;
 pub use notifications::notifications_page;
 use notifications::parse_timestamp;
 mod accounts;
+pub(crate) use accounts::{
+    ProfileActivity, ProfileControls, ProfileHeader, block_confirmation_form, profile_page,
+    small_form,
+};
 pub use accounts::{
     follow_requests_page, historical_username_page, maintenance_page, released_username_page,
     released_username_profile_note, thread_back_control, username_history_note,
 };
+
+mod settings;
+pub(crate) use settings::{SettingsProfile, profile_editor};

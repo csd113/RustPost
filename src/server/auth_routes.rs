@@ -4,6 +4,14 @@ use super::multipart::read_form_text;
 use super::settings::settings_profile;
 use super::*;
 
+pub(super) fn routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/login", get(login_form).post(login))
+        .route("/register", get(register_form).post(register))
+        .route("/onboarding", get(onboarding).post(onboarding_update))
+        .route("/logout", post(logout))
+}
+
 pub(super) async fn login_form(State(state): State<Arc<AppState>>) -> Html<String> {
     let body = render::login_form("", None);
     let context = layout_context(&state, None).await.unwrap_or_default();

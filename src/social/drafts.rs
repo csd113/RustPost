@@ -78,7 +78,7 @@ pub async fn save(
         "poll choices are too long"
     );
     if let Some(at) = input.scheduled_at {
-        let poll = polls::PollSpec::parse(
+        let poll_spec = polls::PollSpec::parse(
             &input.poll_options,
             input.poll_multiple,
             input.poll_closes_at,
@@ -93,7 +93,7 @@ pub async fn save(
             settings.posts.max_text_chars,
             input.media_ids.len(),
         )?;
-        if let Some(close) = poll.and_then(|p| p.closes_at) {
+        if let Some(close) = poll_spec.and_then(|p| p.closes_at) {
             anyhow::ensure!(close > at, "poll must close after publication");
         }
     }
@@ -208,8 +208,8 @@ pub async fn publish(
         drop(statement);
         tx.execute_batch("SAVEPOINT scheduled_publication")?;
         let result=(|| {
-            let poll=polls::PollSpec::parse(&options,multiple,closes)?;
-            let input=posting::PostInput {user_id:Some(user_id),youtube_embeds:crate::youtube::embeds_for_text(&text),text,parent_post_id,media_ids,poll,request:None,rate:Some(crate::rate_limit::Limit{scope:if parent_post_id.is_some(){crate::rate_limit::Scope::Reply}else{crate::rate_limit::Scope::Post},actor:format!("user:{user_id}"),max_events:if parent_post_id.is_some(){settings.moderation.replies_per_minute}else{settings.moderation.posts_per_minute},window_secs:60})};
+            let poll_spec=polls::PollSpec::parse(&options,multiple,closes)?;
+            let input=posting::PostInput {user_id:Some(user_id),youtube_embeds:crate::youtube::embeds_for_text(&text),text,parent_post_id,media_ids,poll:poll_spec,request:None,rate:Some(crate::rate_limit::Limit{scope:if parent_post_id.is_some(){crate::rate_limit::Scope::Reply}else{crate::rate_limit::Scope::Post},actor:format!("user:{user_id}"),max_events:if parent_post_id.is_some(){settings.moderation.replies_per_minute}else{settings.moderation.posts_per_minute},window_secs:60})};
             posting::insert_post_tx(&tx,&settings,&input)
         })();
         match result {

@@ -91,9 +91,9 @@ pub(super) fn migration_state(conn: &Connection) -> anyhow::Result<MigrationStat
 
 pub(super) fn initialize_release_baseline(conn: &Connection) -> anyhow::Result<()> {
     conn.execute_batch(
-        r#"
+        r"
 DROP TABLE IF EXISTS schema_migrations;
-"#,
+",
     )?;
     conn.execute_batch(BASELINE_SCHEMA)?;
     Ok(())
@@ -118,13 +118,13 @@ pub(super) fn reset_schema_migrations(conn: &Connection) -> anyhow::Result<()> {
 
 pub(super) fn reset_schema_migrations_to(conn: &Connection, version: i64) -> anyhow::Result<()> {
     conn.execute_batch(
-        r#"
+        r"
 DROP TABLE IF EXISTS schema_migrations;
 CREATE TABLE schema_migrations (
     version INTEGER PRIMARY KEY,
     applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-"#,
+",
     )?;
     conn.execute(
         "INSERT INTO schema_migrations (version) VALUES (?)",

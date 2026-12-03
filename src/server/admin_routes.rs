@@ -1,7 +1,33 @@
 //! Admin for the server subsystem.
 
+use super::configuration;
 use super::multipart::read_form_text;
 use super::*;
+
+pub(super) fn routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/admin", get(admin_dashboard))
+        .route("/admin/users", get(admin_users))
+        .route("/admin/users/{id}/suspend", post(admin_suspend))
+        .route(
+            "/admin/users/{id}/require-password-reset",
+            post(admin_require_password_reset),
+        )
+        .route(
+            "/admin/users/{id}/revoke-sessions",
+            post(admin_revoke_sessions),
+        )
+        .route("/admin/announcement", post(admin_update_announcement))
+        .route("/admin/maintenance", post(admin_update_maintenance))
+        .route("/admin/posts/{id}/delete", post(admin_delete_post))
+        .route("/admin/posts/{id}/nsfw", post(admin_toggle_post_nsfw))
+        .route("/admin/health", get(admin_health))
+        .route("/admin/media", get(admin_media))
+        .route("/admin/storage", get(drafts_routes::admin_storage))
+        .route("/admin/favicon", post(admin_favicon_upload))
+        .route("/admin/favicon/remove", post(admin_favicon_remove))
+        .merge(configuration::routes())
+}
 
 pub(super) async fn admin_dashboard(
     State(state): State<Arc<AppState>>,
@@ -388,8 +414,7 @@ pub(super) fn admin_user_rows(
 
     rows.iter()
         .map(|row| admin_user_row(row, csrf, searched))
-        .collect::<Vec<_>>()
-        .join("")
+        .collect::<String>()
 }
 
 pub(super) fn admin_user_row(
@@ -416,14 +441,14 @@ pub(super) fn admin_user_row(
         },
     ]
     .iter()
-    .map(|status| {
-        format!(
+    .fold(String::new(), |mut html, status| {
+        let _ = write!(
+            html,
             r#"<span class="admin-user-pill">{}</span>"#,
             html_escape::encode_text(status)
-        )
-    })
-    .collect::<Vec<_>>()
-    .join("");
+        );
+        html
+    });
     let match_labels = admin_user_match_labels(row, searched);
     let preview = row
         .post_match_preview
@@ -501,16 +526,14 @@ pub(super) fn admin_user_match_labels(
     if labels.is_empty() {
         return String::new();
     }
-    let labels = labels
-        .iter()
-        .map(|label| {
-            format!(
-                r#"<span class="admin-user-match">{}</span>"#,
-                html_escape::encode_text(label)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("");
+    let labels = labels.iter().fold(String::new(), |mut html, label| {
+        let _ = write!(
+            html,
+            r#"<span class="admin-user-match">{}</span>"#,
+            html_escape::encode_text(label)
+        );
+        html
+    });
     format!(r#"<div class="admin-user-matches">{labels}</div>"#)
 }
 

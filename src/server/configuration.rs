@@ -2,6 +2,13 @@
 
 use super::*;
 
+pub(super) fn routes() -> Router<Arc<AppState>> {
+    Router::new().route(
+        "/admin/deep-settings",
+        get(admin_deep_settings).post(admin_deep_settings_update),
+    )
+}
+
 pub(super) async fn admin_deep_settings(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -390,18 +397,16 @@ pub(super) fn render_deep_settings_confirmation(
 ) -> String {
     let notice_html =
         notice.map_or_else(String::new, |(kind, message)| render::notice(kind, message));
-    let rows = changes
-        .iter()
-        .map(|change| {
-            format!(
-                r#"<li><strong>{}</strong><br><span>{} -&gt; {}</span></li>"#,
-                html_escape::encode_text(change.label),
-                html_escape::encode_text(&change.old_value),
-                html_escape::encode_text(&change.new_value),
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("");
+    let rows = changes.iter().fold(String::new(), |mut html, change| {
+        let _ = write!(
+            html,
+            r"<li><strong>{}</strong><br><span>{} -&gt; {}</span></li>",
+            html_escape::encode_text(change.label),
+            html_escape::encode_text(&change.old_value),
+            html_escape::encode_text(&change.new_value),
+        );
+        html
+    });
     let hidden = render_deep_settings_hidden_fields(values);
     format!(
         r#"{notice_html}<section class="panel admin-card deep-settings-confirm" data-testid="admin-card"><h1>These settings are about to be changed</h1><p class="muted">Review the changed values before writing settings.toml. Restart required for startup settings. Blur applies immediately; backup policy takes effect on the next check.</p><ul class="settings-item-list">{rows}</ul><div class="actions"><form method="post" action="/admin/deep-settings"><input type="hidden" name="csrf" value="{}"><input type="hidden" name="intent" value="confirm">{hidden}<button class="primary" type="submit">Confirm/Save</button></form><form method="post" action="/admin/deep-settings"><input type="hidden" name="csrf" value="{}"><input type="hidden" name="intent" value="discard">{hidden}<button type="submit">Discard Changes</button></form></div></section>"#,
@@ -446,7 +451,7 @@ pub(super) fn render_media_jobs_report(report: &admin::MediaJobsReport) -> Strin
     };
     let _ = write!(
         out,
-        r#"<table><thead><tr><th>Total</th><th>Pending</th><th>Running</th><th>Succeeded</th><th>Failed</th><th>Pending age</th></tr></thead><tbody><tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr></tbody></table>"#,
+        r"<table><thead><tr><th>Total</th><th>Pending</th><th>Running</th><th>Succeeded</th><th>Failed</th><th>Pending age</th></tr></thead><tbody><tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr></tbody></table>",
         report.total,
         report.pending,
         report.running,
@@ -463,7 +468,7 @@ pub(super) fn render_media_jobs_report(report: &admin::MediaJobsReport) -> Strin
     }
 
     out.push_str(
-        r#"<h2>Recent failures</h2><table><thead><tr><th>Job</th><th>Media</th><th>Kind</th><th>Age</th><th>Error</th></tr></thead><tbody>"#,
+        r"<h2>Recent failures</h2><table><thead><tr><th>Job</th><th>Media</th><th>Kind</th><th>Age</th><th>Error</th></tr></thead><tbody>",
     );
     for failure in &report.recent_failures {
         let media = failure
@@ -479,7 +484,7 @@ pub(super) fn render_media_jobs_report(report: &admin::MediaJobsReport) -> Strin
         let error = compact_text(&failure.error_summary, 80);
         let _ = write!(
             out,
-            r#"<tr><td>#{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>"#,
+            r"<tr><td>#{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
             failure.id,
             html_escape::encode_text(&media),
             html_escape::encode_text(kind),

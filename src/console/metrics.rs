@@ -35,9 +35,9 @@ impl<T> Sample<T> {
         }
     }
     pub fn freshness(&self, threshold: Duration) -> String {
-        match self.collected {
-            None => format!("[UNAVAILABLE] {}", self.error.unwrap_or("collecting")),
-            Some(at) => {
+        self.collected.map_or_else(
+            || format!("[UNAVAILABLE] {}", self.error.unwrap_or("collecting")),
+            |at| {
                 let age = at.elapsed();
                 let label = if self.error.is_some() || age > threshold {
                     "STALE"
@@ -50,8 +50,8 @@ impl<T> Sample<T> {
                     self.error
                         .map_or(String::new(), |error| format!("; {error}"))
                 )
-            }
-        }
+            },
+        )
     }
 }
 

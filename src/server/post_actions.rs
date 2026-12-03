@@ -33,12 +33,12 @@ pub(super) async fn delete_preview(
     let preview = pool
         .call(move |conn| {
             conn.query_row(
-                r#"
+                r"
                 SELECT p.user_id, p.text, u.username, u.display_name, p.parent_post_id
                 FROM posts p
                 LEFT JOIN users u ON u.id = p.user_id
                 WHERE p.id = ? AND p.is_deleted = 0
-                "#,
+                ",
                 [post_id],
                 |row| {
                     Ok((
@@ -78,7 +78,7 @@ pub(super) async fn edit_preview(
     let preview = pool
         .call(move |conn| {
             conn.query_row(
-                r#"
+                r"
                 SELECT p.user_id, p.text, p.parent_post_id,
                   CASE
                     WHEN ? IS NULL THEN 0
@@ -86,7 +86,7 @@ pub(super) async fn edit_preview(
                   END AS within_window
                 FROM posts p
                 WHERE p.id = ? AND p.is_deleted = 0
-                "#,
+                ",
                 params![edit_window_modifier.clone(), edit_window_modifier, post_id],
                 |row| {
                     Ok((
@@ -191,7 +191,7 @@ pub(super) async fn post_action_response(
     let state = pool
         .call(move |conn| {
             conn.query_row(
-                r#"
+                r"
                 SELECT
                   (
                     SELECT COUNT(*)
@@ -217,7 +217,7 @@ pub(super) async fn post_action_response(
                       AND NOT EXISTS (SELECT 1 FROM blocks WHERE blocker_id = p.user_id AND blocked_id = ?)
                     )
                   )
-                "#,
+                ",
                 params![
                     viewer_id, viewer_id, viewer_id, viewer_id, post_id, viewer_id, viewer_id,
                     viewer_id

@@ -156,7 +156,7 @@ async fn publication_lease(paths: &RuntimePaths) -> anyhow::Result<crate::runtim
         match crate::runtime::snapshot_lease(paths, false) {
             Ok(lease) => return Ok(lease),
             Err(_) if crate::backup::operation_in_progress(paths) => {
-                tokio::time::sleep(std::time::Duration::from_millis(50)).await
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
             }
             Err(error) => return Err(error),
         }

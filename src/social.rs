@@ -18,6 +18,10 @@ pub struct AccountView {
 }
 
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent viewer flags combine account, post, and interaction state"
+)]
 pub struct PostView {
     pub event_id: String,
     pub event_kind: TimelineEventKind,
@@ -257,6 +261,10 @@ pub struct FollowRequestView {
 /// The viewer's relationship to a profile, used to render accurate controls
 /// and profile states instead of always showing unused actions.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent relationship directions and states may coexist"
+)]
 pub struct ProfileRelationship {
     pub following: bool,
     /// The viewer has a pending follow request to this profile.
@@ -288,7 +296,7 @@ const MENTION_QUERY_MAX_CHARS: usize = 32;
 /// SQL fragment that hides notifications whose actor is blocked in either
 /// direction, muted, or whose post text matches one of the recipient's muted
 /// words. Binds `VIEWER_FILTER_BINDINGS` copies of the recipient's user id.
-const NOTIFICATION_VISIBLE_SQL: &str = r#"
+const NOTIFICATION_VISIBLE_SQL: &str = r"
   AND (
     n.actor_user_id IS NULL
     OR (
@@ -304,7 +312,7 @@ const NOTIFICATION_VISIBLE_SQL: &str = r#"
       WHERE mw.user_id = ? AND rustpost_muted_word_match(COALESCE(p.text, ''), mw.normalized_term)
     )
   )
-"#;
+";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct NotificationGroupKey {
@@ -345,6 +353,10 @@ pub use posting::{
     post_for_request, post_thread, profile_activity_visible, profile_pinned_post,
     profile_tab_timeline, profile_timeline, quote_target_preview, repost, timeline, unrepost,
 };
+#[expect(
+    clippy::similar_names,
+    reason = "directional relationship parameters match the database column names"
+)]
 mod relationships;
 pub(crate) use relationships::follow_in_transaction;
 pub use relationships::{

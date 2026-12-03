@@ -2,9 +2,11 @@
 
 use std::sync::Arc;
 
+use axum::Router;
 use axum::extract::{Form, State};
 use axum::http::HeaderMap;
 use axum::response::{Html, IntoResponse as _, Redirect, Response};
+use axum::routing::{get, post};
 use serde::Deserialize;
 
 use crate::errors::{AppError, AppResult};
@@ -13,8 +15,15 @@ use crate::{render, social};
 use super::post_actions::safe_return_target;
 use super::{AppState, CsrfForm, form_csrf, page_layout, require_user, validate_csrf};
 
+pub(super) fn routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/notifications", get(notifications))
+        .route("/notifications/open", post(open_notification_group))
+        .route("/notifications/read", post(mark_notifications_read))
+}
+
 #[derive(Deserialize)]
-pub(super) struct NotificationOpenForm {
+struct NotificationOpenForm {
     csrf: String,
     notification_ids: String,
     group_kind: Option<String>,
@@ -38,7 +47,7 @@ pub(super) async fn notifications(
     ))
 }
 
-pub(super) async fn open_notification_group(
+async fn open_notification_group(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
     Form(form): Form<NotificationOpenForm>,

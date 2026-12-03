@@ -403,6 +403,10 @@ LIMIT __LIMIT__
 ";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent investigation flags mirror user and moderation state"
+)]
 pub struct AdminUserInvestigation {
     pub id: i64,
     pub username: String,
@@ -658,7 +662,7 @@ fn admin_users_sql(search: &AdminUserSearch) -> (String, Vec<String>) {
 }
 
 fn name_match_sql(user_query: Option<&str>, sql_params: &mut Vec<String>) -> &'static str {
-    if let Some(user_query) = user_query {
+    user_query.map_or("SELECT id FROM users WHERE 0", |user_query| {
         let like = format!("%{}%", escape_like(user_query));
         sql_params.extend([like.clone(), like.clone(), like]);
         r"
@@ -668,9 +672,7 @@ fn name_match_sql(user_query: Option<&str>, sql_params: &mut Vec<String>) -> &'s
            OR lower(username) LIKE ? ESCAPE '\'
            OR lower(display_name) LIKE ? ESCAPE '\'
         "
-    } else {
-        "SELECT id FROM users WHERE 0"
-    }
+    })
 }
 
 fn admin_user_from_row(row: &Row<'_>) -> rusqlite::Result<AdminUserInvestigation> {

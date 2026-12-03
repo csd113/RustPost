@@ -526,6 +526,9 @@ async fn following_switch_and_deep_thread_pages_work_through_router() -> anyhow:
     let (status, all) = f.request("GET", "/home?feed=everyone", &[], "").await?;
     assert_eq!(status, 200);
     assert!(all.contains("stranger feed item"));
+    assert!(all.contains(r#"data-card-href="/posts/1""#));
+    assert!(all.contains(r#"action="/posts/1/like""#));
+    assert!(all.contains(r#"action="/posts/1/pin""#));
     let (status, following) = f.request("GET", "/home?feed=following", &[], "").await?;
     assert_eq!(status, 200);
     assert!(following.contains("own feed item"));
@@ -535,6 +538,9 @@ async fn following_switch_and_deep_thread_pages_work_through_router() -> anyhow:
     assert_eq!(status, 200);
     assert!(page.contains("Earlier replies"));
     assert!(page.contains("deep reply"));
+    assert!(page.contains(&format!(r#"action="/posts/{deep}/like""#)));
+    assert!(page.contains(&format!(r#"action="/posts/{deep}/pin""#)));
+    assert!(!page.contains(&format!(r#"data-card-href="/posts/{deep}""#)));
     Ok(())
 }
 
@@ -941,5 +947,194 @@ async fn composer_publish_links_to_post_and_keeps_native_redirect() -> anyhow::R
         .call(|conn| Ok(conn.query_row("SELECT text FROM posts WHERE id=2", [], |r| r.get(0))?))
         .await?;
     assert_eq!(saved_text, format!("🌿\n{second_line}"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn profile_settings_keep_committed_media_and_clean_rejected_uploads() -> anyhow::Result<()> {
+    let f = Fixture::new(30, 10).await?;
+    let picture = png()?;
+    let token = f.session.csrf_token.as_bytes();
+    let (body, headers) = super::multipart(&[
+        ("csrf", None, token),
+        ("profile_picture", Some("avatar.png"), &picture),
+        ("banner", Some("banner.png"), &picture),
+        ("display_name", None, b"A<&\""),
+        ("bio", None, b"<strong>text</strong>"),
+        ("website", None, b"https://example.invalid/?a=b&c=d"),
+        ("location", None, b"Local & private"),
+        ("liked_posts_public", None, b"true"),
+    ]);
+    let (status, response) = f.request("POST", "/settings", &body, headers).await?;
+    assert_eq!(status, 303, "{response}");
+    assert!(response.contains("location: /settings?saved=profile#profile-save"));
+    assert_eq!(f.count("media").await?, 2);
+    let committed = f.files()?;
+    assert!(
+        committed
+            .iter()
+            .any(|path| path.starts_with(&f.state.paths.uploads_originals))
+    );
+
+    let (status, editor) = f.request("GET", "/settings", &[], "").await?;
+    assert_eq!(status, 200);
+    assert!(editor.contains(r#"value="A&lt;&amp;&quot;""#));
+    assert!(editor.contains("&lt;strong&gt;text&lt;/strong&gt;"));
+    assert!(editor.contains("data-profile-media-file"));
+    assert!(editor.contains("Remove banner"));
+    let (status, profile) = f.request("GET", "/users/CSRFUSER", &[], "").await?;
+    assert_eq!(status, 200);
+    assert!(profile.contains(r#"href="https://example.invalid/?a=b&amp;c=d""#));
+    assert!(profile.contains("Local &amp; private"));
+    assert!(profile.contains("profile-actions"));
+    assert!(!profile.contains("<strong>text</strong>"));
+
+    let big = vec![b'a'; 64 * 1024 + 1];
+    for rejected in [
+        vec![
+            ("csrf", None, token),
+            ("profile_picture", Some("extra.png"), picture.as_slice()),
+            ("csrf", None, token),
+        ],
+        vec![
+            ("csrf", None, token),
+            ("banner", Some("extra.png"), picture.as_slice()),
+            ("bio", None, big.as_slice()),
+        ],
+        vec![
+            ("csrf", None, token),
+            ("banner", Some("extra.png"), picture.as_slice()),
+            ("website", None, b"mailto:local@example.invalid".as_slice()),
+        ],
+    ]
+    .into_iter()
+    .zip([403, 400, 400])
+    {
+        let (fields, expected) = rejected;
+        let (body, headers) = super::multipart(&fields);
+        assert_eq!(
+            f.request("POST", "/settings", &body, headers).await?.0,
+            expected
+        );
+        assert_eq!(f.count("media").await?, 2);
+        assert_eq!(f.files()?, committed);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn onboarding_shares_bounded_fields_without_losing_upload_ownership() -> anyhow::Result<()> {
+    let f = Fixture::new(30, 10).await?;
+    let picture = png()?;
+    let token = f.session.csrf_token.as_bytes();
+    assert_eq!(f.request("GET", "/onboarding", &[], "").await?.0, 200);
+    let big = vec![b'a'; 64 * 1024 + 1];
+    let (body, headers) = super::multipart(&[
+        ("csrf", None, token),
+        ("profile_picture", Some("onboarding.png"), &picture),
+        ("bio", None, &big),
+    ]);
+    let (status, response) = f.request("POST", "/onboarding", &body, headers).await?;
+    assert_eq!(status, 400);
+    assert!(response.contains("a multipart form field is too large"));
+    assert_eq!(f.request("GET", "/onboarding", &[], "").await?.0, 200);
+    // A parser error drops PendingUploads, which completes cleanup asynchronously.
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while f.count("media").await? != 0 || !f.files()?.is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        Ok::<_, anyhow::Error>(())
+    })
+    .await??;
+
+    let (body, headers) = super::multipart(&[
+        ("csrf", None, token),
+        ("profile_picture", Some("onboarding.png"), &picture),
+        ("display_name", None, b"Onboarded"),
+    ]);
+    let (status, response) = f.request("POST", "/onboarding", &body, headers).await?;
+    assert_eq!(status, 303, "{response}");
+    assert!(response.contains("location: /home"));
+    assert_eq!(f.request("GET", "/onboarding", &[], "").await?.0, 303);
+    assert_eq!(f.count("media").await?, 1);
+    let (status, editor) = f.request("GET", "/settings", &[], "").await?;
+    assert_eq!(status, 200);
+    assert!(editor.contains(r#"value="Onboarded""#));
+    assert!(editor.contains("Remove profile picture"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn notifications_accept_both_open_forms_and_keep_safe_return_navigation() -> anyhow::Result<()>
+{
+    let f = Fixture::new(30, 10).await?;
+    let owner = f.user_id;
+    let (first, second) = f.state.pool.call(move |conn| {
+        let add = |name: &str| -> anyhow::Result<i64> {
+            conn.execute(
+                "INSERT INTO users(username,normalized_username,password_hash) VALUES(?1,?1,'unused')",
+                [name],
+            )?;
+            let actor = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO notifications(user_id, actor_user_id, kind, message) VALUES (?, ?, 'follow', 'Fixture followed you')",
+                params![owner, actor],
+            )?;
+            Ok(conn.last_insert_rowid())
+        };
+        Ok((add("fixtureone")?, add("fixturetwo")?))
+    }).await?;
+    let token = &f.session.csrf_token;
+    let open = "/notifications/open";
+    let (status, inbox) = f.request("GET", "/notifications", &[], "").await?;
+    assert_eq!(status, 200);
+    assert!(inbox.contains("2 unread notifications"));
+    assert!(inbox.contains(r#"action="/notifications/open""#));
+
+    for invalid in [
+        format!("csrf=wrong&notification_ids={first}&return_to=%2Fhome"),
+        format!("csrf={token}&notification_ids=-1&return_to=%2Fhome"),
+        format!(
+            "csrf={token}&notification_ids=&group_kind=follow&group_target_post_id=-1&return_to=%2Fhome"
+        ),
+    ] {
+        let status = f.form(open, &invalid, "").await?.0;
+        assert!(matches!(status, 400 | 403), "{status}");
+        assert_eq!(
+            social::unread_notification_count(&f.state.pool, owner).await?,
+            2
+        );
+    }
+    let (status, response) = f.form(
+        open,
+        &format!("csrf={token}&notification_ids={first}%2C{first}&return_to=%2Fusers%2Fcsrfuser%3Ftab%3Dposts%23activity"),
+        "",
+    ).await?;
+    assert_eq!(status, 303);
+    assert!(response.contains("location: /users/csrfuser?tab=posts#activity"));
+    assert_eq!(
+        social::unread_notification_count(&f.state.pool, owner).await?,
+        1
+    );
+
+    let (status, response) = f
+        .form(
+            open,
+            &format!("csrf={token}&notification_ids={second}&group_kind=follow&return_to=%2Fadmin"),
+            "",
+        )
+        .await?;
+    assert_eq!(status, 303);
+    assert!(response.contains("location: /notifications"));
+    assert_eq!(
+        social::unread_notification_count(&f.state.pool, owner).await?,
+        0
+    );
+    assert_eq!(
+        f.form("/notifications/read", &format!("csrf={token}"), "")
+            .await?
+            .0,
+        303
+    );
     Ok(())
 }

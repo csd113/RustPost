@@ -207,10 +207,9 @@ pub(super) async fn validate_canonical_media(
     let Some(hash_to_check) = hash_to_check else {
         return false;
     };
-    match hash_file(&path).await {
-        Ok(actual_hash) => actual_hash == hash_to_check,
-        Err(_) => false,
-    }
+    hash_file(&path)
+        .await
+        .is_ok_and(|actual_hash| actual_hash == hash_to_check)
 }
 
 pub(super) async fn stored_file_is_safe(

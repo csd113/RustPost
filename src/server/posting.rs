@@ -5,6 +5,20 @@ use super::multipart::read_form_text;
 use super::poll_routes::poll_spec;
 use super::*;
 
+pub(super) fn routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/posts", post(create_post))
+        .route("/posts/{id}", get(thread))
+        .route("/posts/{id}/edit", get(edit_post_form).post(edit_post))
+        .route("/posts/{id}/delete", get(delete_confirm).post(delete_post))
+        .route("/posts/{id}/like", post(toggle_like))
+        .route("/posts/{id}/bookmark", post(toggle_bookmark))
+        .route("/posts/{id}/pin", post(toggle_pin_post))
+        .route("/posts/{id}/repost", post(repost))
+        .route("/posts/{id}/quote", get(quote_form).post(quote_post))
+        .route("/posts/{id}/reply", post(reply_redirect))
+}
+
 pub(super) async fn create_post(
     State(state): State<Arc<AppState>>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
@@ -610,11 +624,10 @@ pub(super) async fn delete_post(
     if let Err(error) = media::delete_post_media(&state.pool, &state.paths, id).await {
         tracing::warn!(post_id = id, error = %error, "post deleted but media cleanup failed");
     }
-    let fallback = if let Some(parent_id) = preview.parent_post_id {
-        format!("/posts/{parent_id}#post-{parent_id}")
-    } else {
-        "/home".to_owned()
-    };
+    let fallback = preview.parent_post_id.map_or_else(
+        || "/home".to_owned(),
+        |parent_id| format!("/posts/{parent_id}#post-{parent_id}"),
+    );
     let target = safe_delete_return_target(&form.return_to, id).unwrap_or(fallback);
     Ok(Redirect::to(&target).into_response())
 }

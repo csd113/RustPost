@@ -88,6 +88,10 @@ pub struct ServerSettings {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent serialized operator settings must keep their existing keys and types"
+)]
 pub struct AccountSettings {
     pub registration_enabled: bool,
     #[serde(default)]
@@ -117,6 +121,10 @@ pub struct AccountSettings {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent serialized operator settings must keep their existing keys and types"
+)]
 pub struct PostSettings {
     pub max_text_chars: usize,
     #[serde(default = "default_post_edit_window_seconds")]
@@ -135,6 +143,10 @@ pub struct PostSettings {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent serialized operator settings must keep their existing keys and types"
+)]
 pub struct MediaSettings {
     pub ffmpeg_path: String,
     pub convert_images_to_webp: bool,

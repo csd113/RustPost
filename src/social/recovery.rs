@@ -52,7 +52,7 @@ pub async fn purge_due(
                 pool.call(move |conn| {conn.execute("DELETE FROM recoverable_deletions WHERE post_id=? AND expires_at<=unixepoch()",[id])?;Ok(())}).await?;
             }
             Err(error) => {
-                tracing::warn!(post_id=id,error=%error,"expired deletion media cleanup will be retried")
+                tracing::warn!(post_id=id,error=%error,"expired deletion media cleanup will be retried");
             }
         }
     }

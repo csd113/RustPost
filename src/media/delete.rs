@@ -12,7 +12,7 @@ pub async fn delete_media(
         .call(move |conn| {
             let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
             let referenced: bool = tx.query_row(
-                r#"
+                r"
                 SELECT EXISTS(
                     SELECT 1 FROM post_media WHERE media_id = ?
                     UNION ALL SELECT 1 FROM draft_media WHERE media_id = ?
@@ -20,7 +20,7 @@ pub async fn delete_media(
                     SELECT 1 FROM users
                     WHERE profile_picture_media_id = ? OR banner_media_id = ?
                 )
-                "#,
+                ",
                 params![media_id, media_id, media_id, media_id],
                 |row| row.get(0),
             )?;
@@ -160,7 +160,7 @@ pub async fn delete_post_media(
             let mut paths = BTreeSet::new();
             for media_id in media_ids {
                 let referenced: bool = tx.query_row(
-                    r#"
+                    r"
                     SELECT EXISTS(
                         SELECT 1 FROM post_media WHERE media_id = ?
                     UNION ALL SELECT 1 FROM draft_media WHERE media_id = ?
@@ -168,7 +168,7 @@ pub async fn delete_post_media(
                         SELECT 1 FROM users
                         WHERE profile_picture_media_id = ? OR banner_media_id = ?
                     )
-                    "#,
+                    ",
                     params![media_id, media_id, media_id, media_id],
                     |row| row.get(0),
                 )?;

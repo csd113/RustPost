@@ -3,9 +3,11 @@
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+use axum::Router;
 use axum::extract::{Form, Path, State};
 use axum::http::HeaderMap;
 use axum::response::{Html, IntoResponse as _, Redirect, Response};
+use axum::routing::{get, post};
 
 use crate::errors::{AppError, AppResult};
 use crate::{media, render};
@@ -14,6 +16,12 @@ use super::{
     AppState, CsrfForm, backups, form_csrf, page_layout, require_active_user, require_user,
     validate_csrf,
 };
+
+pub(super) fn routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/media/processing", get(media_jobs))
+        .route("/media/{id}/retry", post(retry_media))
+}
 
 mod attachments;
 pub(super) use attachments::{cleanup_post_uploads, cleanup_unattached, set_new_descriptions};
@@ -50,7 +58,7 @@ pub(super) async fn media_jobs(
         "Original uploads remain available while conversion runs. One worker, at most 128 pending conversions. Up to three automatic attempts; explicit retries stop after nine total attempts.",
     );
     let owner = user.id;
-    let used = state
+    let used_bytes = state
         .pool
         .call(move |conn| {
             Ok(conn.query_row(
@@ -68,7 +76,7 @@ pub(super) async fn media_jobs(
     let _ = write!(
         body,
         "<p>Your uploaded bytes: {}. Active account quota: {quota}.</p>",
-        backups::format_bytes(u64::try_from(used).map_err(bad)?)
+        backups::format_bytes(u64::try_from(used_bytes).map_err(bad)?)
     );
     for (id, name, status, attempts, error) in jobs {
         let retry = if status == "failed" && attempts < 9 {

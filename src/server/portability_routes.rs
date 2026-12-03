@@ -3,6 +3,17 @@
 use super::multipart::read_limited_text_field;
 use super::*;
 
+pub(super) fn routes(import_body_limit: usize) -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/settings/export", get(export_account))
+        .route(
+            "/settings/import",
+            get(import_account_form)
+                .post(import_account)
+                .layer(DefaultBodyLimit::max(import_body_limit)),
+        )
+}
+
 pub(super) async fn export_account(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -210,7 +221,7 @@ pub(super) async fn import_account(
                 .await?
                 .ok_or(AppError::Unauthorized)?;
             let body = format!(
-                r#"{}{}"#,
+                r"{}{}",
                 render::notice("error", &err.to_string()),
                 render_import_account_form(
                     &csrf,

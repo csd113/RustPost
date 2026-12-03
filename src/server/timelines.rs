@@ -2,6 +2,15 @@
 
 use super::*;
 
+pub(super) fn routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/following", get(following))
+        .route("/bookmarks", get(bookmarks))
+        .route("/mentions", get(mention_suggestions))
+        .route("/search", get(search))
+        .route("/tags/{tag}", get(tag))
+}
+
 pub(super) async fn bookmarks(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -41,11 +50,11 @@ pub(super) async fn bookmarks(
         String::new()
     } else {
         format!(
-            r#"<template data-bookmarks-empty>{}</template>"#,
+            r"<template data-bookmarks-empty>{}</template>",
             render::empty_state(empty.title, empty.message),
         )
     };
-    let body = format!(r#"{header}<div data-bookmarks>{list}{template}</div>{navigation}"#);
+    let body = format!(r"{header}<div data-bookmarks>{list}{template}</div>{navigation}");
     Ok(Html(
         page_layout(&state, Some(&user), csrf.as_deref(), "Bookmarks", &body).await?,
     ))

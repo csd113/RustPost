@@ -1,23 +1,17 @@
 #![allow(
-    clippy::cargo_common_metadata,
-    clippy::format_push_string,
     clippy::missing_const_for_fn,
     clippy::missing_errors_doc,
     clippy::multiple_crate_versions,
-    clippy::must_use_candidate,
-    clippy::needless_raw_string_hashes,
-    clippy::option_if_let_else,
-    clippy::semicolon_if_nothing_returned,
-    clippy::similar_names,
-    clippy::struct_excessive_bools,
-    clippy::uninlined_format_args,
-    clippy::unnecessary_join,
-    clippy::unused_async
+    clippy::must_use_candidate
 )]
 
 pub mod account;
 pub mod admin;
 pub mod auth;
+#[expect(
+    clippy::semicolon_if_nothing_returned,
+    reason = "the backup scheduler is excluded from the lint cleanup"
+)]
 pub mod backup;
 pub mod cli;
 pub mod compression;

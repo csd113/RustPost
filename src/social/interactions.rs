@@ -79,13 +79,13 @@ pub(super) fn ensure_post_interaction_accessible_tx(
 ) -> anyhow::Result<()> {
     let owner = tx
         .query_row(
-            r#"
+            r"
             SELECT p.user_id
             FROM posts p
             LEFT JOIN users u ON u.id = p.user_id
             WHERE p.id = ? AND p.is_deleted = 0
               AND (p.user_id IS NULL OR (u.is_deleted = 0 AND u.is_suspended = 0))
-            "#,
+            ",
             [post_id],
             |row| row.get::<_, Option<i64>>(0),
         )
@@ -109,12 +109,12 @@ pub(super) fn blocks_exist_tx(
 ) -> anyhow::Result<bool> {
     Ok(tx
         .query_row(
-            r#"
+            r"
             SELECT 1 FROM blocks
             WHERE (blocker_id = ? AND blocked_id = ?)
                OR (blocker_id = ? AND blocked_id = ?)
             LIMIT 1
-            "#,
+            ",
             params![left_id, right_id, right_id, left_id],
             |_| Ok(()),
         )
