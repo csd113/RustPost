@@ -651,7 +651,7 @@ max_image_size = {max_image_size}
 # SECURITY: Maximum accepted video upload size in bytes. Default is 150 MiB.
 max_video_size = {max_video_size}
 
-# Generate thumbnail images for uploaded videos.
+# Reserved for compatibility. RustPost does not currently generate video poster images.
 generate_video_thumbnails = {generate_video_thumbnails}
 
 # SECURITY: Accepted image MIME types after content sniffing.

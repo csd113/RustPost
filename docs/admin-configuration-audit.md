@@ -77,7 +77,7 @@ All entries below live in `settings.toml` under their canonical section/key. Non
 | `media.nsfw_blur_enabled` | `bool` | `true` | Yes | portability, auth, server | Immediate; Blur flagged media unless a user disables their own blur setting. |
 | `media.max_image_size` | `u64` | `52428800` | No | server | Restart required; MiB per image (1 MiB = 1,048,576 bytes). Decimal values are accepted. |
 | `media.max_video_size` | `u64` | `157286400` | No | media, server | Restart required; MiB per video (1 MiB = 1,048,576 bytes). Decimal values are accepted. |
-| `media.generate_video_thumbnails` | `bool` | `true` | No | media runtime | Restart required; Use FFmpeg to extract video previews. |
+| `media.generate_video_thumbnails` | `bool` | `true` | No | Reserved; no video poster generation | Kept for settings compatibility. Changing this flag has no effect. |
 | `media.allowed_image_mime_types` | `Vec<String>` | `["image/jpeg", "image/png", "image/gif", "image/webp"]` | No | portability | Restart required; One MIME type per line, for example image/jpeg. Empty disables image uploads. |
 | `media.allowed_video_mime_types` | `Vec<String>` | `["video/mp4", "video/webm", "video/quicktime"]` | No | portability | Restart required; One MIME type per line, for example video/mp4. Empty disables video uploads. |
 | `media.webp_quality` | `u8` | `82` | No | ffmpeg | Restart required; Image quality, 0–100. Higher values produce larger files. |

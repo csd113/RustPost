@@ -149,9 +149,13 @@ Enable scheduled backups in **Admin → Backups**. Defaults are a 1440-minute in
 
 Retention applies to `rustpost-auto-*.tar` archives only. It protects the configured newest count and never prunes manual or pre-restore backups. Review disk usage and copy backups off the host yourself. Automatic Tor-key inclusion is a separate explicit policy.
 
+## Runtime data paths
+
+See [Runtime data paths](runtime-data.md) for what lives under the data root, how to keep an existing instance intact, and how to handle pending media-deletion records when rolling back.
+
 ## Media and FFmpeg
 
-RustPost runs without `ffmpeg`. When available and enabled, it converts accepted images to WebP, videos to WebM/VP9, and can generate video thumbnails. The default accepted types are JPEG, PNG, GIF, WebP, MP4, WebM, and QuickTime. Profile pictures and banners use the media pipeline too.
+RustPost runs without `ffmpeg`. When available and enabled, it converts accepted images to WebP, videos to WebM/VP9, and can generate WebP profile-picture thumbnails for compact avatars. The `media.generate_video_thumbnails` flag is retained for compatibility and currently has no effect. RustPost does not generate video poster images or set a local poster URL on post videos. The default accepted types are JPEG, PNG, GIF, WebP, MP4, WebM, and QuickTime. Profile pictures and banners use the media pipeline too.
 
 Post attachments enter a durable background queue; the original is available immediately. One worker handles at most 128 queued/running conversions, with three automatic attempts and owner-requested retries bounded at nine total attempts. Startup recovers interrupted jobs. Profile media still converts during upload with bounded concurrent work. Image conversions have a 120-second timeout; videos have a 300-second timeout. Converted videos use `yuv420p` and BT.709 color metadata. An allowed original upload is used when conversion is unavailable or fails; that does not ensure every browser can play its codec.
 
@@ -173,7 +177,7 @@ Leave the other generated Tor settings in place. In this dual mode, ordinary HTT
 
 For onion-only access, set both `enabled = true` and `tor_only = true`. Only the local Arti forwarder listens; startup fails if Tor cannot start. Verify onion access before depending on this mode. Onion HTTP uses virtual port 80; custom onion virtual ports are not configurable.
 
-The running server supplies the onion address shown in status, the public header, and admin health. Keep `display_onion_address` empty. State lives under `tor/cache/` and `tor/onion-service/state/`; changing the service name or moving keys without a migration can change the site's identity.
+The running server supplies the onion address shown in status, the public header, and admin health. Keep `display_onion_address` empty. Private state and cache have separate paths. See [Runtime data paths](runtime-data.md) before moving either or changing the service name.
 
 ### Verify access
 

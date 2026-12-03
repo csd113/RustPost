@@ -137,7 +137,7 @@ admin_fields! {
     ConvertImagesToWebp, convert_images_to_webp: bool, media.convert_images_to_webp, "Convert images to WebP", "Convert accepted images using the existing image processor.", Boolean, [serde(default = "unchecked")];
     ConvertVideosToWebm, convert_videos_to_webm: bool, media.convert_videos_to_webm, "Convert videos to WebM", "Convert accepted videos using FFmpeg.", Boolean, [serde(default = "unchecked")];
     KeepOriginalUploads, keep_original_uploads: bool, media.keep_original_uploads, "Keep original uploads", "Retain original uploads in addition to converted media.", Boolean, [serde(default = "unchecked")];
-    GenerateVideoThumbnails, generate_video_thumbnails: bool, media.generate_video_thumbnails, "Generate video thumbnails", "Use FFmpeg to extract video previews.", Boolean, [serde(default = "unchecked")];
+    GenerateVideoThumbnails, generate_video_thumbnails: bool, media.generate_video_thumbnails, "Generate video thumbnails (reserved)", "Reserved for compatibility. RustPost does not currently generate video poster images.", Boolean, [serde(default = "unchecked")];
     AllowedImageMimeTypes, allowed_image_mime_types: Vec<String>, media.allowed_image_mime_types, "Allowed image formats", "One MIME type per line, for example image/jpeg. Empty disables image uploads.", List, [];
     AllowedVideoMimeTypes, allowed_video_mime_types: Vec<String>, media.allowed_video_mime_types, "Allowed video formats", "One MIME type per line, for example video/mp4. Empty disables video uploads.", List, [];
     WebpQuality, webp_quality: u8, media.webp_quality, "WebP quality", "Image quality, 0–100. Higher values produce larger files.", Number, [];
