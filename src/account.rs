@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::fs;
 use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
@@ -708,8 +708,8 @@ fn sync_directory(path: &Path) -> std::io::Result<()> {
 
 /// Removes media files left behind by interrupted account deletions.
 ///
-/// Scans [`RuntimePaths::tmp_dir`] for pending-media-deletion journals, at most
-/// `MAX_PENDING_MEDIA_DELETION_JOURNALS_PER_PASS` per call. Each recorded
+/// Scans the durable journal directory and the legacy [`RuntimePaths::tmp_dir`],
+/// at most `MAX_PENDING_MEDIA_DELETION_JOURNALS_PER_PASS` journals per call. Each recorded
 /// path is re-validated with `safe_media_path`; unsafe entries are skipped
 /// and logged, and malformed journals are retained for operator review. A
 /// journal is removed only when every recorded file was removed or was already
@@ -726,19 +726,32 @@ pub async fn recover_pending_media_deletions(paths: &RuntimePaths) -> anyhow::Re
 }
 
 fn recover_pending_media_deletions_blocking(paths: &RuntimePaths) -> anyhow::Result<usize> {
-    let entries = match fs::read_dir(&paths.tmp_dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),
-        Err(error) => {
-            return Err(error).context(format!(
-                "failed to read temp directory {}",
-                paths.tmp_dir.display()
-            ));
+    let mut scans = VecDeque::new();
+    let mut read_error = None;
+    for dir in [&paths.media_deletion_state_dir(), &paths.tmp_dir] {
+        match fs::read_dir(dir) {
+            Ok(entries) => scans.push_back(entries),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                let error = anyhow::Error::from(error).context(format!(
+                    "failed to read media deletion journal directory {}",
+                    dir.display()
+                ));
+                tracing::warn!(%error);
+                read_error = Some(error);
+            }
         }
-    };
+    }
+
     let mut attempted = 0usize;
     let mut recovered = 0usize;
-    for entry in entries {
+    // Alternate locations so a backlog in either directory cannot crowd out
+    // the other. Keep the existing cap shared across both locations.
+    while let Some(mut entries) = scans.pop_front() {
+        let Some(entry) = entries.next() else {
+            continue;
+        };
+        scans.push_back(entries);
         if attempted >= MAX_PENDING_MEDIA_DELETION_JOURNALS_PER_PASS {
             tracing::warn!(
                 limit = MAX_PENDING_MEDIA_DELETION_JOURNALS_PER_PASS,
@@ -746,14 +759,13 @@ fn recover_pending_media_deletions_blocking(paths: &RuntimePaths) -> anyhow::Res
             );
             break;
         }
-        let entry = match entry {
-            Ok(entry) => entry,
+        let journal_path = match entry {
+            Ok(entry) => entry.path(),
             Err(error) => {
-                tracing::warn!(error = %error, "failed to read temp directory entry");
+                tracing::warn!(error = %error, "failed to read media deletion journal directory entry");
                 continue;
             }
         };
-        let journal_path = entry.path();
         if !is_pending_media_deletion_journal(&journal_path) {
             continue;
         }
@@ -770,7 +782,7 @@ fn recover_pending_media_deletions_blocking(paths: &RuntimePaths) -> anyhow::Res
             }
         }
     }
-    Ok(recovered)
+    read_error.map_or(Ok(recovered), Err)
 }
 
 fn is_pending_media_deletion_journal(path: &Path) -> bool {

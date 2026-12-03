@@ -144,6 +144,11 @@ impl RuntimePaths {
         Ok(())
     }
 
+    /// Durable recovery records are separate from temporary upload staging.
+    pub(crate) fn media_deletion_state_dir(&self) -> PathBuf {
+        self.data_dir.join("state").join("media-deletion")
+    }
+
     #[must_use]
     pub fn staged_upload_path(&self, id: &str) -> PathBuf {
         self.tmp_uploads.join(format!("{id}.upload"))
