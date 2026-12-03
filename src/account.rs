@@ -307,7 +307,7 @@ fn account_media_in_tx(
     user_id: i64,
 ) -> anyhow::Result<Vec<AccountMedia>> {
     let mut stmt = tx.prepare(
-        r#"
+        r"
             SELECT DISTINCT m.id, m.original_path, m.stored_path, m.thumbnail_path
             FROM media m
             WHERE m.owner_user_id = ?
@@ -317,7 +317,7 @@ fn account_media_in_tx(
                     JOIN posts p ON p.id = pm.post_id
                     WHERE p.user_id = ?
                )
-            "#,
+            ",
     )?;
     let rows = stmt
         .query_map(params![user_id, user_id], |row| {
@@ -647,7 +647,7 @@ fn remove_journal(journal_path: &Path, user_id: i64) {
 
 /// Writes and fsyncs a pending-media-deletion journal for one scrub.
 ///
-/// The journal lives under [`RuntimePaths::tmp_dir`] and records the numeric
+/// The journal lives under `state/media-deletion/` and records the numeric
 /// owner id on the first line followed by one absolute media path per line.
 /// Only paths that already passed `safe_media_path` are written, so recovery
 /// can trust the validation and re-check it. Callers must roll the database
@@ -657,7 +657,8 @@ fn write_pending_media_deletion_journal(
     user_id: i64,
     media_files: &BTreeSet<PathBuf>,
 ) -> Result<PathBuf, DeleteAccountError> {
-    let journal_path = paths.tmp_dir.join(format!(
+    let journal_dir = paths.media_deletion_state_dir();
+    let journal_path = journal_dir.join(format!(
         "{PENDING_MEDIA_DELETION_PREFIX}{user_id}-{}{PENDING_MEDIA_DELETION_SUFFIX}",
         Uuid::new_v4().simple()
     ));
@@ -668,12 +669,17 @@ fn write_pending_media_deletion_journal(
             journal_path.display()
         )));
     }
-    if let Err(error) = sync_directory(&paths.tmp_dir) {
-        tracing::debug!(
-            dir = %paths.tmp_dir.display(),
-            error = %error,
-            "failed to fsync directory after writing pending media deletion journal"
-        );
+    // The state hierarchy is created lazily. Flush its directory entries as
+    // well as the journal entry. Retain best-effort directory sync on platforms
+    // where opening directories for sync is not supported.
+    for directory in journal_dir.ancestors().take(3) {
+        if let Err(error) = sync_directory(directory) {
+            tracing::debug!(
+                dir = %directory.display(),
+                error = %error,
+                "failed to fsync directory after writing pending media deletion journal"
+            );
+        }
     }
     Ok(journal_path)
 }
@@ -686,8 +692,7 @@ fn write_journal_contents(
     if let Some(parent) = journal_path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let mut contents = String::new();
-    contents.push_str(&format!("{user_id}\n"));
+    let mut contents = format!("{user_id}\n");
     for path in media_files {
         let Some(raw) = path.to_str() else {
             anyhow::bail!("media path is not valid UTF-8");
@@ -895,4 +900,57 @@ fn parse_pending_media_deletion_journal(
         }
     }
     Ok((user_id, media_files))
+}
+
+#[cfg(test)]
+mod journal_tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_sqlite_commit_rolls_back_and_discards_the_new_journal() -> anyhow::Result<()> {
+        let data = tempfile::tempdir()?;
+        let paths = RuntimePaths::from_data_dir(data.path().join("instance"));
+        paths.ensure()?;
+        let original = paths.uploads_originals.join("keep.png");
+        fs::write(&original, b"disposable image bytes")?;
+        let mut conn = rusqlite::Connection::open_in_memory()?;
+        conn.execute_batch(
+            "PRAGMA foreign_keys=ON;
+             CREATE TABLE parent(id INTEGER PRIMARY KEY);
+             CREATE TABLE child(parent_id INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);
+             INSERT INTO parent VALUES(1);
+             INSERT INTO child VALUES(1);",
+        )?;
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM parent", [])?;
+        let media_files = BTreeSet::from([original.clone()]);
+        let journal_path = write_pending_media_deletion_journal(&paths, 1, &media_files)?;
+        assert_eq!(
+            journal_path.parent(),
+            Some(paths.media_deletion_state_dir().as_path()),
+        );
+        assert_eq!(
+            fs::read_to_string(&journal_path)?,
+            format!("1\n{}\n", original.display()),
+        );
+        assert_eq!(
+            fs::read_dir(&paths.tmp_dir)?.count(),
+            1,
+            "only upload staging"
+        );
+        let pending = ScrubOutcome {
+            media_files,
+            journal_path,
+        };
+        assert!(commit_scrub_transaction(tx, &pending, 1).is_err());
+        assert!(!pending.journal_path.exists());
+        assert_eq!(recover_pending_media_deletions_blocking(&paths)?, 0);
+        assert_eq!(fs::read(original)?, b"disposable image bytes");
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM parent", [], |row| row
+                .get::<_, i64>(0))?,
+            1
+        );
+        Ok(())
+    }
 }
