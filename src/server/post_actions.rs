@@ -347,62 +347,6 @@ pub(super) fn safe_delete_return_target(value: &str, post_id: i64) -> Option<Str
     }
 }
 
-pub(super) fn parse_notification_ids(value: &str) -> AppResult<Vec<i64>> {
-    if value.len() > 1024 {
-        return Err(AppError::BadRequest(
-            "notification group is too large".to_owned(),
-        ));
-    }
-    let mut ids = Vec::new();
-    for part in value.split(',') {
-        let trimmed = part.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let id = trimmed
-            .parse::<i64>()
-            .map_err(|_err| AppError::BadRequest("notification group is invalid".to_owned()))?;
-        if id <= 0 {
-            return Err(AppError::BadRequest(
-                "notification group is invalid".to_owned(),
-            ));
-        }
-        if !ids.contains(&id) {
-            ids.push(id);
-        }
-        if ids.len() > 80 {
-            return Err(AppError::BadRequest(
-                "notification group is too large".to_owned(),
-            ));
-        }
-    }
-    if ids.is_empty() {
-        return Err(AppError::BadRequest(
-            "notification group is invalid".to_owned(),
-        ));
-    }
-    Ok(ids)
-}
-
-pub(super) fn parse_notification_group_target(value: Option<&str>) -> AppResult<Option<i64>> {
-    let Some(value) = value else {
-        return Ok(None);
-    };
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    let target = trimmed
-        .parse::<i64>()
-        .map_err(|_err| AppError::BadRequest("notification group target is invalid".to_owned()))?;
-    if target <= 0 {
-        return Err(AppError::BadRequest(
-            "notification group target is invalid".to_owned(),
-        ));
-    }
-    Ok(Some(target))
-}
-
 pub(super) fn path_without_query_or_fragment(target: &str) -> &str {
     target.split(['?', '#']).next().unwrap_or_default()
 }

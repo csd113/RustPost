@@ -1,5 +1,8 @@
 //! Posting for the server subsystem.
 
+use super::media_routes::{cleanup_post_uploads, cleanup_unattached, set_new_descriptions};
+use super::multipart::read_form_text;
+use super::poll_routes::poll_spec;
 use super::*;
 
 pub(super) async fn create_post(
@@ -121,7 +124,7 @@ pub(super) async fn finish_post_create(
         .await
         .map_err(|e| AppError::BadRequest(e.to_string()))?
     {
-        drafts_routes::cleanup_unattached(state, &form.media_ids).await;
+        cleanup_unattached(state, &form.media_ids).await;
         let redirect = format!("/posts/{post_id}");
         if enhanced_request(headers) {
             return enhanced_post_response(state, headers, user, post_id).await;
@@ -163,8 +166,8 @@ pub(super) async fn finish_post_create(
         .enumerate()
         .map(|(i, id)| (*id, form.descriptions.get(&i).cloned().unwrap_or_default()))
         .collect();
-    drafts_routes::set_new_descriptions(&state.pool, viewer_id, descriptions).await?;
-    let poll = drafts_routes::poll_spec(form)?;
+    set_new_descriptions(&state.pool, viewer_id, descriptions).await?;
+    let poll = poll_spec(form)?;
     if poll.is_some() && viewer_id.is_none() {
         return Err(AppError::Forbidden);
     }
@@ -194,7 +197,7 @@ pub(super) async fn finish_post_create(
             AppError::BadRequest(err.to_string())
         }
     })?;
-    drafts_routes::cleanup_unattached(state, &form.media_ids).await;
+    cleanup_unattached(state, &form.media_ids).await;
     let redirect = form.parent_post_id.map_or_else(
         || format!("/home#post-{post_id}"),
         |_| format!("/posts/{post_id}#reply-{post_id}"),
@@ -203,20 +206,6 @@ pub(super) async fn finish_post_create(
         return enhanced_post_response(state, headers, user, post_id).await;
     }
     Ok(Redirect::to(&redirect).into_response())
-}
-
-/// Deletes media rows and files that were uploaded for a post that was never
-/// created, so rejected or failed submissions do not leave orphaned uploads.
-pub(super) async fn cleanup_post_uploads(state: &AppState, media_ids: &[i64]) {
-    for media_id in media_ids {
-        if let Err(error) = media::delete_media(&state.pool, &state.paths, *media_id).await {
-            tracing::warn!(
-                media_id,
-                error = %error,
-                "failed to clean up media uploaded for a rejected post"
-            );
-        }
-    }
 }
 
 pub(super) async fn parse_post_create(

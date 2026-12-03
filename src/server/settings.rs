@@ -2,6 +2,25 @@
 
 use super::*;
 
+mod profile_upload;
+use profile_upload::{cleanup_profile_uploads, parse_profile_update};
+
+struct ParsedProfileUpdate {
+    pending_uploads: media::PendingUploads,
+    csrf_token: String,
+    display_name: String,
+    bio: String,
+    location: String,
+    website: String,
+    delete_profile_picture: bool,
+    delete_banner: bool,
+    nsfw_blur_enabled: bool,
+    liked_posts_public: bool,
+    follow_approval_required: bool,
+    profile_picture_media_id: Option<i64>,
+    banner_media_id: Option<i64>,
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum SettingsSave {
     Profile,
@@ -572,7 +591,7 @@ pub(super) async fn settings_update(
     outcome
 }
 
-pub(super) async fn apply_profile_update(
+async fn apply_profile_update(
     state: &AppState,
     headers: &HeaderMap,
     user: &CurrentUser,
