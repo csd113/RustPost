@@ -1,7 +1,7 @@
 # Bootstrap from the published Debian 12 image and install the pinned compiler.
 FROM rust:1.100.0-bookworm AS build
-RUN rustup toolchain install 1.100.1 --profile minimal \
-    && rustup default 1.100.1
+RUN rustup toolchain install 1.101.0 --profile minimal \
+    && rustup default 1.101.0
 
 WORKDIR /usr/src/rustpost
 COPY Cargo.toml Cargo.lock ./

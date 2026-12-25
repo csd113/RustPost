@@ -1,6 +1,6 @@
 # RustPost lint inventory
 
-[Cargo.toml](../Cargo.toml) is the policy for every target. [The toolchain pin](../rust-toolchain.toml) selects Rust 1.100.1, Clippy 0.1.100 and rustfmt 1.11.0-stable. Run from the repository root.
+[Cargo.toml](../Cargo.toml) is the policy for every target. [The toolchain pin](../rust-toolchain.toml) selects Rust 1.101.0, Clippy 0.1.101 and rustfmt 1.12.0-stable. Run from the repository root.
 
 ```sh
 cargo fmt --all --check
