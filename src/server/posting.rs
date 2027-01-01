@@ -143,6 +143,7 @@ async fn rejected_composer(
         &render::ComposerValues {
             target: target.as_ref(),
             text: &form.text,
+            intent: &form.intent,
             scheduled_at: &form.scheduled_at,
             poll_options: &form.poll_options,
             poll_multiple: form.poll_multiple,

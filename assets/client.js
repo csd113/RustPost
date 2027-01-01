@@ -770,7 +770,7 @@ async function restoreDescriptions(fields, saved, list) {
   }
 }
 
-function updateComposerMedia(input) {
+function updateComposerMedia(input, initial = false) {
   const form = input.closest("form");
   if (!form) {
     return;
@@ -787,7 +787,7 @@ function updateComposerMedia(input) {
     const clear = selection.querySelector("[data-composer-clear-media]");
     if (clear) clear.hidden = !hasMedia;
   }
-  if (nsfw && !hasMedia) {
+  if (nsfw && !hasMedia && !initial) {
     nsfw.checked = false;
   }
   const descriptions = form.querySelector("[data-image-descriptions]");
@@ -808,7 +808,7 @@ function updateComposerMedia(input) {
       image.addEventListener("error", () => { URL.revokeObjectURL(image.src); image.remove(); });
       image.width = 200;
       const label = document.createElement("label");
-      label.textContent = "Describe this image for people using screen readers";
+      label.textContent = "Image description (optional)";
       const text = document.createElement("textarea");
       const name = `alt_${index}`;
       if (savedList) {
@@ -834,7 +834,13 @@ function updateComposerMedia(input) {
 }
 
 document.querySelectorAll("input[type=file][data-composer-media]").forEach((input) => {
-  updateComposerMedia(input);
+  // Without scripts, the disclosure opens the native picker and media options.
+  const attachments = input.closest(".composer-attachments");
+  if (attachments) {
+    attachments.open = true;
+    attachments.querySelector("summary").hidden = true;
+  }
+  updateComposerMedia(input, true);
   input.addEventListener("change", () => updateComposerMedia(input));
 });
 
@@ -992,8 +998,7 @@ function showComposerFieldError(form, name, message) {
   if (!(field instanceof HTMLElement) || !error || typeof message !== "string") {
     return false;
   }
-  const details = field.closest("details");
-  if (details) {
+  for (let details = field.closest("details"); details; details = details.parentElement.closest("details")) {
     details.open = true;
   }
   field.setAttribute("aria-invalid", "true");
@@ -1082,11 +1087,12 @@ function showPublishedPost(form, data) {
     }
   }
   form.reset();
+  form.querySelectorAll(".composer-options, .composer-options details").forEach(details => { details.open = false; });
   form.querySelector("[data-saved-descriptions]")?.remove();
   const key = form.elements.namedItem("post_key");
   key.value = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
   form.querySelectorAll("textarea[data-character-limit]").forEach(updateComposerCount);
-  form.querySelectorAll("input[type=file][data-composer-media]").forEach(updateComposerMedia);
+  form.querySelectorAll("input[type=file][data-composer-media]").forEach(input => updateComposerMedia(input));
   const status = form.querySelector("[data-post-success]");
   const link = document.createElement("a");
   link.href = data.redirect;
@@ -1312,24 +1318,3 @@ document.addEventListener("click", async (event) => {
     delete button.dataset.copyTimer;
   }, 1600));
 });
-
-// This optional reminder is a local preference; descriptions themselves are saved on the server.
-document.querySelectorAll("[data-alt-reminder]").forEach(input => {
-  try { input.checked = localStorage.getItem("rustpost-alt-reminder") === "1"; } catch (_) {}
-  input.addEventListener("change", () => {
-    try { localStorage.setItem("rustpost-alt-reminder", input.checked ? "1" : "0"); } catch (_) {}
-  });
-});
-document.addEventListener("submit", event => {
-  const form = event.target;
-  if (!(form instanceof HTMLFormElement) || event.submitter?.value === "draft") return;
-  const reminder = form.querySelector("[data-alt-reminder]");
-  const input = form.querySelector("[data-composer-media]");
-  if (!reminder?.checked || !input?.files) return;
-  const missingNew = Array.from(input.files).some((file, index) => file.type.startsWith("image/") && mayBeImage(file) && !form.elements.namedItem(`alt_${index}`)?.value.trim());
-  const missingExisting = Array.from(form.querySelectorAll("[data-retained-image]")).some(field => field.querySelector('[name="retain_media"]')?.checked && !field.querySelector("textarea")?.value.trim());
-  if ((missingNew || missingExisting) && !window.confirm("An image has no description. Post or schedule it anyway?")) {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  }
-}, true);

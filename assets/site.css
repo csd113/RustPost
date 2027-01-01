@@ -49,7 +49,25 @@ nav button{border-color:transparent;background:transparent;color:var(--link-stro
 .history-navigation{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin:1rem 0}
 .poll{border:1px solid var(--border);border-radius:8px;padding:.8rem;margin:.7rem 0;background:var(--surface-subtle)}
 .poll fieldset{border:0;padding:0;margin:0}.poll form+form{margin-top:.6rem}
-.composer details{margin:.8rem 0}.composer details summary{cursor:pointer;font-weight:700}
+.composer summary{width:fit-content;cursor:pointer;font-size:.9rem;font-weight:700;color:var(--link-strong);padding:.55rem 0}
+.composer summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.composer summary:hover{text-decoration:underline}
+.composer-attachments>summary{padding-inline:.65rem}
+.composer-media-help{width:100%;font-size:.9rem;color:var(--muted-strong)}
+.composer-media-help summary{padding:.2rem 0}
+.composer-media-selection noscript{width:100%}
+.composer-media-selection textarea{border:1px solid var(--border-strong);border-radius:7px}
+.composer-actions{flex-wrap:wrap;margin-top:.55rem}
+.composer-actions>.primary{margin-inline-start:auto}
+.composer-options{order:-1;min-width:0}
+.composer-options[open]{flex-basis:100%}
+.composer-options details,.composer-drafts{border-top:1px solid var(--border);padding:.25rem 0}
+.composer-drafts{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;color:var(--muted-strong);font-size:.9rem}
+.composer-options button{background:var(--surface);color:var(--link-strong);border-color:var(--border-strong);font-size:.9rem}
+.composer-options button:hover{background:var(--hover)}
+.composer-options label{margin:.3rem 0 .65rem}
+.composer-options input[type=datetime-local]{display:block;max-width:100%;margin-top:.25rem;padding:.45rem;border:1px solid var(--border-strong);border-radius:7px}
+.composer [data-image-descriptions]:empty{display:none}
 [data-image-descriptions]{display:grid;gap:.7rem;margin:.5rem 0}
 :is([data-image-descriptions],[data-saved-descriptions]) fieldset{border:1px solid var(--border);border-radius:8px;padding:.7rem}
 [data-image-descriptions] img{display:block;max-width:100%;height:auto;max-height:16rem;object-fit:contain;margin:.5rem 0}

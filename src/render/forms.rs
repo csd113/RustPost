@@ -144,6 +144,7 @@ pub fn saved_descriptions(saved: &[SavedDescription]) -> String {
 pub struct ComposerValues<'a> {
     pub target: Option<&'a PostView>,
     pub text: &'a str,
+    pub intent: &'a str,
     pub scheduled_at: &'a str,
     pub poll_options: &'a str,
     pub poll_multiple: bool,
@@ -154,6 +155,22 @@ pub struct ComposerValues<'a> {
     pub nsfw: bool,
     pub reselect_media: bool,
     pub error: Option<(Option<crate::errors::ComposerField>, &'a str)>,
+}
+
+impl ComposerValues<'_> {
+    fn field_error(&self, name: &str) -> String {
+        let (invalid_field, message) = self.error.unwrap_or((None, ""));
+        let invalid = invalid_field.is_some_and(|field| field.name() == name);
+        let (hidden, message) = if invalid {
+            ("", message)
+        } else {
+            (" hidden", "")
+        };
+        format!(
+            r#"<p class="composer-field-error" id="{name}-error" data-field-error="{name}" role="alert"{hidden}>{}</p>"#,
+            html_escape::encode_text(message),
+        )
+    }
 }
 
 fn reply_target(post: &PostView) -> String {
@@ -206,25 +223,6 @@ pub fn composer_with_values(
         )
     };
     let (invalid_field, message) = values.error.unwrap_or((None, ""));
-    let error_attrs = |name: &str| {
-        if invalid_field.is_some_and(|field| field.name() == name) {
-            format!(r#" aria-invalid="true" aria-describedby="{name}-error""#)
-        } else {
-            String::new()
-        }
-    };
-    let field_error = |name: &str| {
-        let invalid = invalid_field.is_some_and(|field| field.name() == name);
-        let (hidden, message) = if invalid {
-            ("", message)
-        } else {
-            (" hidden", "")
-        };
-        format!(
-            r#"<p class="composer-field-error" id="{name}-error" data-field-error="{name}" role="alert"{hidden}>{}</p>"#,
-            text(message),
-        )
-    };
     let form_error = if invalid_field.is_none() && !message.is_empty() {
         notice("error", message)
     } else {
@@ -235,10 +233,7 @@ pub fn composer_with_values(
     } else {
         String::new()
     };
-    let open = if invalid_field.is_some() { " open" } else { "" };
     let nsfw_checked = if values.nsfw { " checked" } else { "" };
-    let multiple_checked = if values.poll_multiple { " checked" } else { "" };
-
     format!(
         r#"<section class="composer" id="reply" aria-labelledby="composer-title"><div class="section-heading"><h1 id="composer-title">{heading}</h1><span class="muted character-counter character-counter-normal" data-character-counter="{input_id}" aria-live="polite">{remaining} remaining</span></div>{target}<form method="post" action="/posts" enctype="multipart/form-data" data-enhance="post-create">
 <input type="hidden" name="csrf" value="{csrf}">{parent_input}<input type="hidden" name="post_key" value="{request_key}">
@@ -248,37 +243,84 @@ pub fn composer_with_values(
 <textarea id="{input_id}" name="text" rows="4" data-character-limit="{max_text_chars}" data-mention-autocomplete aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="{mention_menu_id}" placeholder="{placeholder}">
 {post_text}</textarea>
 <div id="{mention_menu_id}" class="mention-menu" role="listbox" data-mention-menu hidden></div>
+<details class="composer-attachments"{attachments_open}><summary>Attach media</summary>
 <div class="composer-footer"><label class="composer-file-control" for="{media_id}"><input class="composer-file-input" id="{media_id}" name="media" type="file" multiple accept="{MEDIA_ACCEPT}" aria-label="Attach media" aria-describedby="{media_id}-help" data-composer-media><span class="composer-file-button" aria-hidden="true">{attachment_icon}<span>Attach media</span></span></label></div>
-<div class="composer-media-selection" data-composer-media-selection><span class="composer-media-summary" data-composer-media-summary></span><label class="check-row composer-nsfw" for="{nsfw_id}"><input id="{nsfw_id}" name="nsfw" type="checkbox" value="true" data-composer-nsfw{nsfw_checked}> Mark media as NSFW</label><button class="composer-clear-media" type="button" data-composer-clear-media hidden>Clear</button></div>
+<div class="composer-media-selection" data-composer-media-selection><span class="composer-media-summary" data-composer-media-summary></span><label class="check-row composer-nsfw" for="{nsfw_id}"><input id="{nsfw_id}" name="nsfw" type="checkbox" value="true" data-composer-nsfw{nsfw_checked}> Mark media as NSFW</label><button class="composer-clear-media" type="button" data-composer-clear-media hidden>Clear</button>
+<div class="composer-media-help">{media_help}</div>
+<noscript><label>Optional image descriptions, one per line in selection order (leave a blank line for videos and Markdown files)<textarea name="alt_lines" rows="3"></textarea></label></noscript>
+</div></details>
 </div>
-{media_help}
 {text_error}
-{saved}<div data-image-descriptions></div><noscript><label>Attachment descriptions, one per line in selection order (leave a blank line for videos and Markdown files)<textarea name="alt_lines" rows="3"></textarea></label></noscript>
-<label class="check-row"><input type="checkbox" data-alt-reminder> Remind me if an image has no description</label>
-<details{open}><summary>Drafts, scheduling and polls</summary><p><a href="/drafts">Your saved drafts and scheduled posts</a> (account required)</p>
+{saved}<div data-image-descriptions></div>
+<p class="notice success composer-success" data-post-success role="status" hidden></p>
+{actions}
+</form></section>"#,
+        attachments_open = if values.reselect_media || values.nsfw {
+            " open"
+        } else {
+            ""
+        },
+        actions = composer_actions(values, submit),
+        remaining = max_text_chars.saturating_sub(values.text.chars().count()),
+        post_text = text(values.text),
+        media_help = attachment_help(&format!("{media_id}-help")),
+        text_error = values.field_error("text"),
+        saved = saved_descriptions(values.saved_descriptions),
+        attachment_icon = icon_svg("paperclip"),
+    )
+}
+
+fn composer_actions(values: &ComposerValues<'_>, submit: &str) -> String {
+    use crate::errors::ComposerField;
+    use html_escape::{encode_double_quoted_attribute as attr, encode_text as text};
+
+    let invalid_field = values.error.and_then(|(field, _)| field);
+    let error_attrs = |name: &str| {
+        if invalid_field.is_some_and(|field| field.name() == name) {
+            format!(r#" aria-invalid="true" aria-describedby="{name}-error""#)
+        } else {
+            String::new()
+        }
+    };
+    let schedule = values.intent == "schedule"
+        || !values.scheduled_at.is_empty()
+        || matches!(invalid_field, Some(ComposerField::ScheduledAt));
+    let poll = !values.poll_options.is_empty()
+        || values.poll_multiple
+        || !values.poll_closes_at.is_empty()
+        || matches!(
+            invalid_field,
+            Some(ComposerField::PollOptions | ComposerField::PollClosesAt)
+        );
+    let open = |show| if show { " open" } else { "" };
+    let multiple_checked = if values.poll_multiple { " checked" } else { "" };
+
+    format!(
+        r#"<div class="composer-tools composer-actions">
+<button class="primary" type="submit" name="intent" value="publish">{submit}</button>
+<details class="composer-options"{options_open}><summary>More options</summary>
+<div class="composer-drafts"><button type="submit" name="intent" value="draft">Save draft</button><a href="/drafts">Drafts and scheduled posts</a> (account required)</div>
+<details{schedule_open}><summary>Schedule post</summary>
 <label>Publish at (UTC)<input type="datetime-local" name="scheduled_at" value="{scheduled_at}"{schedule_attrs}></label>{schedule_error}
+<button type="submit" name="intent" value="schedule">Schedule</button></details>
+<details{poll_open}><summary>Add a poll</summary>
 <label>Poll choices (2–6, one per line)<textarea name="poll_options" rows="3" maxlength="606"{poll_attrs}>
 {poll_options}</textarea></label>{poll_error}
 <label class="check-row"><input type="checkbox" name="poll_multiple" value="1"{multiple_checked}> Allow multiple choices</label>
 <label>Poll closes at (UTC, optional)<input type="datetime-local" name="poll_closes_at" value="{poll_closes_at}"{close_attrs}></label>{close_error}</details>
-<p class="notice success composer-success" data-post-success role="status" hidden></p>
-<div class="composer-tools"><span><button type="submit" name="intent" value="draft">Save draft</button> <button type="submit" name="intent" value="schedule">Schedule</button></span><button class="primary" type="submit" name="intent" value="publish">{submit}</button></div>
-</form></section>"#,
-        remaining = max_text_chars.saturating_sub(values.text.chars().count()),
-        post_text = text(values.text),
-        media_help = attachment_help(&format!("{media_id}-help")),
-        text_error = field_error("text"),
-        saved = saved_descriptions(values.saved_descriptions),
-        attachment_icon = icon_svg("paperclip"),
+</details></div>"#,
+        options_open = open(schedule || poll || values.intent == "draft"),
+        schedule_open = open(schedule),
+        poll_open = open(poll),
         scheduled_at = attr(values.scheduled_at),
         poll_options = text(values.poll_options),
         poll_closes_at = attr(values.poll_closes_at),
         schedule_attrs = error_attrs("scheduled_at"),
-        schedule_error = field_error("scheduled_at"),
+        schedule_error = values.field_error("scheduled_at"),
         poll_attrs = error_attrs("poll_options"),
-        poll_error = field_error("poll_options"),
+        poll_error = values.field_error("poll_options"),
         close_attrs = error_attrs("poll_closes_at"),
-        close_error = field_error("poll_closes_at"),
+        close_error = values.field_error("poll_closes_at"),
     )
 }
 
