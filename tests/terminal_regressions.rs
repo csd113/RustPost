@@ -109,7 +109,7 @@ fn piped_secret_creates_admin_without_echo_or_argv_secret() -> anyhow::Result<()
     let (_dir, paths) = fixture()?;
     let secret = "audit-only-secret-382717";
     let mut child = cli(&paths.data_dir)
-        .args(["create-admin", "auditadmin", "--password-stdin"])
+        .args(["create-admin", "admin", "--password-stdin"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

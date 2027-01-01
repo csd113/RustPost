@@ -4,7 +4,10 @@ use std::net::SocketAddr;
 use tokio::sync::watch;
 
 use super::wait_for_shutdown;
-use crate::terminal::{prompts::prompt_credentials, stderr_raw, stdout_raw};
+use crate::terminal::{
+    prompts::{AdminPrompt, prompt_credentials},
+    stderr_raw, stdout_raw,
+};
 use crate::{admin, config, console, db, server::status, terminal, tor};
 
 pub(super) async fn initialize(
@@ -56,10 +59,10 @@ async fn ensure_first_admin_interactive(
     ));
     let settings_for_prompt = settings.clone();
     let credentials = tokio::task::spawn_blocking(move || {
-        prompt_credentials(&settings_for_prompt, shutdown, true)
+        prompt_credentials(&settings_for_prompt, shutdown, AdminPrompt::Startup)
     })
     .await??;
-    admin::create_admin_with_display_name(
+    admin::create_first_admin(
         pool,
         settings,
         &credentials.username,

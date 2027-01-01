@@ -16,8 +16,17 @@ pub fn prompt_password(
     input: &terminal::input::Input,
     settings: &config::Settings,
 ) -> anyhow::Result<Zeroizing<String>> {
+    let minimum = settings.accounts.min_password_length;
+    let prompt = format!("Admin password (at least {minimum} characters): ");
     loop {
-        let password = input.line("Admin password: ", true)?;
+        let password = input.line(&prompt, true)?;
+        if let Err(error) = crate::validation::validate_password(&password, settings) {
+            stderr_raw(format_args!(
+                "{}. Use at least {minimum} characters or Esc to cancel.\r\n",
+                terminal::display_text(&error.to_string())
+            ));
+            continue;
+        }
         let confirm = input.line("Confirm admin password: ", true)?;
         if *password != *confirm {
             stderr_raw(format_args!(
@@ -25,25 +34,33 @@ pub fn prompt_password(
             ));
             continue;
         }
-        match crate::validation::validate_password(&password, settings) {
-            Ok(()) => return Ok(password),
-            Err(error) => stderr_raw(format_args!(
-                "{}; retry or Esc to cancel.\r\n",
-                terminal::display_text(&error.to_string())
-            )),
-        }
+        return Ok(password);
     }
+}
+
+#[derive(Clone, Copy)]
+pub enum AdminPrompt {
+    Startup,
+    Command { first_admin: bool },
 }
 
 pub fn prompt_credentials(
     settings: &config::Settings,
     shutdown: watch::Receiver<bool>,
-    with_display: bool,
+    prompt: AdminPrompt,
 ) -> anyhow::Result<FirstAdminCredentials> {
     let input = terminal::input::Input::open(shutdown)?;
+    let first_admin = match prompt {
+        AdminPrompt::Startup => true,
+        AdminPrompt::Command { first_admin } => first_admin,
+    };
     let username = loop {
         let username = input.line("Admin username: ", false)?;
-        match crate::validation::normalize_username(&username, settings.accounts.max_username_len) {
+        match crate::validation::normalize_registration_username(
+            &username,
+            settings.accounts.max_username_len,
+            first_admin,
+        ) {
             Ok(username) => break username,
             Err(error) => stderr_raw(format_args!(
                 "{}; retry or Esc to cancel.\r\n",
@@ -51,7 +68,7 @@ pub fn prompt_credentials(
             )),
         }
     };
-    let display = if with_display {
+    let display = if matches!(prompt, AdminPrompt::Startup) {
         input.line("Admin display name (optional): ", false)?
     } else {
         Zeroizing::new(String::new())

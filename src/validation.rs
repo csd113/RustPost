@@ -18,6 +18,14 @@ const RESERVED_USERNAMES: &[&str] = &[
 /// # Errors
 /// Returns an error for an empty, oversized, reserved, or malformed username.
 pub fn normalize_username(username: &str, max_len: usize) -> anyhow::Result<String> {
+    normalize_registration_username(username, max_len, false)
+}
+
+pub(crate) fn normalize_registration_username(
+    username: &str,
+    max_len: usize,
+    first_admin: bool,
+) -> anyhow::Result<String> {
     let trimmed = username.trim();
     if trimmed.is_empty() {
         anyhow::bail!("username cannot be empty");
@@ -32,7 +40,8 @@ pub fn normalize_username(username: &str, max_len: usize) -> anyhow::Result<Stri
         anyhow::bail!("username may only contain letters, numbers, underscore, and hyphen");
     }
     let normalized = trimmed.to_ascii_lowercase();
-    if RESERVED_USERNAMES.contains(&normalized.as_str()) {
+    if RESERVED_USERNAMES.contains(&normalized.as_str()) && !(first_admin && normalized == "admin")
+    {
         anyhow::bail!("username is reserved");
     }
     Ok(normalized)

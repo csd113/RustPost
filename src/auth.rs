@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::config::Settings;
 use crate::db::SqlitePool;
-use crate::validation::{normalize_username, validate_password};
+use crate::validation::{normalize_registration_username, validate_password};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Theme {
@@ -93,12 +93,53 @@ pub async fn register_user(
     password: &str,
     is_admin: bool,
 ) -> anyhow::Result<i64> {
-    let normalized = normalize_username(username, settings.accounts.max_username_len)?;
+    let role = if is_admin {
+        Registration::Admin
+    } else {
+        Registration::User
+    };
+    register_account(pool, settings, username, password, role, None).await
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Registration {
+    User,
+    Admin,
+    FirstAdmin,
+}
+
+pub(crate) async fn register_account(
+    pool: &SqlitePool,
+    settings: &Settings,
+    username: &str,
+    password: &str,
+    registration: Registration,
+    display_name: Option<&str>,
+) -> anyhow::Result<i64> {
+    let first_admin = matches!(registration, Registration::FirstAdmin);
+    let is_admin = matches!(registration, Registration::Admin | Registration::FirstAdmin);
+    let normalized =
+        normalize_registration_username(username, settings.accounts.max_username_len, first_admin)?;
+    let display_name = display_name.map(str::trim).filter(|name| !name.is_empty());
+    if let Some(name) = display_name {
+        crate::validation::validate_profile_text(name, "", settings)?;
+    }
+    let display_name = display_name.map(str::to_owned);
     validate_password(password, settings)?;
     let hash = hash_password_async(password.to_owned()).await?;
     let username = username.trim().to_owned();
     pool.call(move |conn| {
-        let tx = conn.transaction()?;
+        // Another operator may have finished setup during input or hashing.
+        let tx = if first_admin {
+            let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            anyhow::ensure!(
+                crate::admin::admin_count_on(&tx)? == 0,
+                "an administrator already exists"
+            );
+            tx
+        } else {
+            conn.transaction()?
+        };
         let current_taken = tx
             .query_row(
                 "SELECT 1 FROM users WHERE normalized_username = ?",
@@ -120,7 +161,7 @@ pub async fn register_user(
         }
         let inserted = tx.execute(
             "INSERT INTO users (username, normalized_username, password_hash, display_name, is_admin) VALUES (?, ?, ?, ?, ?)",
-            params![username, normalized, hash, username, i64::from(is_admin)],
+            params![username, normalized, hash, display_name.as_ref().unwrap_or(&username), i64::from(is_admin)],
         );
         let user_id = match inserted {
             Ok(_) => tx.last_insert_rowid(),

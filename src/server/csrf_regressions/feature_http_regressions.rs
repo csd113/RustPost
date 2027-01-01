@@ -466,6 +466,40 @@ async fn guest_register_link_tracks_active_registration_policy() -> anyhow::Resu
 }
 
 #[tokio::test]
+async fn first_admin_is_exclusive_to_setup_and_rechecked_at_write() -> anyhow::Result<()> {
+    let f = Fixture::new(30, 10).await?;
+    let pool = &f.state.pool;
+    assert_eq!(crate::admin::admin_count(pool).await?, 0);
+    let (status, response) = raw(
+        &f,
+        "POST",
+        "/register",
+        None,
+        b"username=Admin&password=local-password&confirm_password=local-password",
+        &format!("{FORM}Origin: http://{}\r\n", f.address),
+    )
+    .await?;
+    assert_eq!(status, 400);
+    assert!(String::from_utf8(response)?.contains("username is reserved"));
+
+    // Another operator finishes setup while the first prompt is still open.
+    f.grant_admin().await?;
+    let settings = &f.state.settings;
+    assert!(
+        crate::admin::create_first_admin(pool, settings, "other", PASSWORD, None)
+            .await
+            .is_err()
+    );
+    assert!(
+        crate::admin::create_admin(pool, settings, "admin", PASSWORD)
+            .await
+            .is_err()
+    );
+    assert_eq!(f.count("users").await?, 1);
+    Ok(())
+}
+
+#[tokio::test]
 async fn auth_errors_keep_the_username_but_not_the_submitted_passwords() -> anyhow::Result<()> {
     let f = Fixture::new(30, 10).await?;
     let origin = format!("{FORM}Origin: http://{}\r\n", f.address);

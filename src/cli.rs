@@ -8,7 +8,7 @@ use tracing::info;
 
 use crate::server::{ServerOptions, migrate_database, shutdown_sender, wait_for_shutdown};
 use crate::terminal::{
-    prompts::{prompt_credentials, prompt_password},
+    prompts::{AdminPrompt, prompt_credentials, prompt_password},
     stderr_raw, stdout_line, stdout_raw,
 };
 use crate::{
@@ -221,20 +221,18 @@ async fn run_command(
             password,
             password_stdin,
         } => {
+            let (pool, first_admin) = database.prepare_admin_creation().await?;
             create_admin_command(
                 &database,
+                &pool,
+                first_admin,
                 username,
                 command_password(password, password_stdin, options.shutdown.subscribe()).await?,
             )
             .await
         }
         Command::CreateAdminInteractive => {
-            let settings = settings.clone();
-            let stop = options.shutdown.subscribe();
-            let credentials =
-                tokio::task::spawn_blocking(move || prompt_credentials(&settings, stop, false))
-                    .await??;
-            create_admin_command(&database, credentials.username, credentials.password).await
+            create_admin_interactive(&database, options.shutdown.subscribe()).await
         }
         Command::ResetAdminPassword {
             username,
@@ -384,14 +382,47 @@ struct AdminDatabase<'a> {
     settings: &'a config::Settings,
 }
 
+impl AdminDatabase<'_> {
+    async fn prepare_admin_creation(&self) -> anyhow::Result<(db::SqlitePool, bool)> {
+        let pool = db::connect(&self.paths.database_path).await?;
+        migrate_database(&pool).await?;
+        let first_admin = admin::admin_count(&pool).await? == 0;
+        Ok((pool, first_admin))
+    }
+}
+
+async fn create_admin_interactive(
+    database: &AdminDatabase<'_>,
+    stop: watch::Receiver<bool>,
+) -> anyhow::Result<()> {
+    let (pool, first_admin) = database.prepare_admin_creation().await?;
+    let settings = database.settings.clone();
+    let credentials = tokio::task::spawn_blocking(move || {
+        prompt_credentials(&settings, stop, AdminPrompt::Command { first_admin })
+    })
+    .await??;
+    create_admin_command(
+        database,
+        &pool,
+        first_admin,
+        credentials.username,
+        credentials.password,
+    )
+    .await
+}
+
 async fn create_admin_command(
     database: &AdminDatabase<'_>,
+    pool: &db::SqlitePool,
+    first_admin: bool,
     username: String,
     password: Zeroizing<String>,
 ) -> anyhow::Result<()> {
-    let pool = db::connect(&database.paths.database_path).await?;
-    migrate_database(&pool).await?;
-    admin::create_admin(&pool, database.settings, &username, &password).await?;
+    if first_admin {
+        admin::create_first_admin(pool, database.settings, &username, &password, None).await?;
+    } else {
+        admin::create_admin(pool, database.settings, &username, &password).await?;
+    }
     stdout_raw(format_args!(
         "{}",
         terminal::render_command_success(

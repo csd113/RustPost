@@ -495,7 +495,7 @@ pub async fn create_admin(
     username: &str,
     password: &str,
 ) -> anyhow::Result<i64> {
-    auth::register_user(pool, settings, username, password, true).await
+    create_admin_with_display_name(pool, settings, username, password, None).await
 }
 
 /// # Errors
@@ -508,23 +508,33 @@ pub async fn create_admin_with_display_name(
     password: &str,
     display_name: Option<&str>,
 ) -> anyhow::Result<i64> {
-    let display_name = display_name.map(str::trim).filter(|name| !name.is_empty());
-    if let Some(display_name) = display_name {
-        crate::validation::validate_profile_text(display_name, "", settings)?;
-    }
-    let user_id = create_admin(pool, settings, username, password).await?;
-    if let Some(display_name) = display_name {
-        let display_name = display_name.to_owned();
-        pool.call(move |conn| {
-            conn.execute(
-                "UPDATE users SET display_name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-                params![display_name, user_id],
-            )?;
-            Ok(())
-        })
-        .await?;
-    }
-    Ok(user_id)
+    auth::register_account(
+        pool,
+        settings,
+        username,
+        password,
+        auth::Registration::Admin,
+        display_name,
+    )
+    .await
+}
+
+pub(crate) async fn create_first_admin(
+    pool: &SqlitePool,
+    settings: &Settings,
+    username: &str,
+    password: &str,
+    display_name: Option<&str>,
+) -> anyhow::Result<i64> {
+    auth::register_account(
+        pool,
+        settings,
+        username,
+        password,
+        auth::Registration::FirstAdmin,
+        display_name,
+    )
+    .await
 }
 
 /// # Errors
@@ -568,14 +578,15 @@ pub async fn ensure_first_boot_admin_hint(pool: &SqlitePool) -> anyhow::Result<(
 /// # Errors
 /// Returns an error if the database cannot count administrators.
 pub async fn admin_count(pool: &SqlitePool) -> anyhow::Result<i64> {
-    pool.call(|conn| {
-        Ok(
-            conn.query_row("SELECT COUNT(*) FROM users WHERE is_admin = 1", [], |row| {
-                row.get(0)
-            })?,
-        )
-    })
-    .await
+    pool.call(|conn| admin_count_on(conn)).await
+}
+
+pub(crate) fn admin_count_on(conn: &rusqlite::Connection) -> anyhow::Result<i64> {
+    Ok(
+        conn.query_row("SELECT COUNT(*) FROM users WHERE is_admin = 1", [], |row| {
+            row.get(0)
+        })?,
+    )
 }
 
 /// # Errors
